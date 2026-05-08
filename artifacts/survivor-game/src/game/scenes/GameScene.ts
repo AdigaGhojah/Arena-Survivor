@@ -169,7 +169,8 @@ export class GameScene extends Phaser.Scene {
       this.gsm.state.score,
       this.gsm.state.elapsed,
       this.gsm.state.xp,
-      this.gsm.state.xpToNextLevel
+      this.gsm.state.xpToNextLevel,
+      (id) => this.upgradeSystem.getCount(id)
     );
   }
 

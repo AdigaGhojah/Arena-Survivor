@@ -10,6 +10,13 @@ const WEAPONS = [
   { key: 'bouncingBolt',  label: 'CHAIN',  symbol: '↯', color: 0x44ffaa, isActive: (s: PlayerStats) => s.bouncingBolt },
 ] as const;
 
+const WEAPON_UPGRADE_IDS: Record<string, string[]> = {
+  magicBolt:     ['damage', 'attackSpeed', 'extraProjectile', 'piercing', 'projectileSize'],
+  orbitingBlade: ['sharpenedBlades', 'widerOrbit', 'swiftBlades'],
+  areaPulse:     ['biggerPulse', 'fasterPulse', 'chainPulse'],
+  bouncingBolt:  ['extraBounce', 'chainLightning', 'overcharge'],
+};
+
 const SLOT_SIZE = 40;
 const SLOT_GAP = 6;
 const LOCKED_BG   = 0x222228;
@@ -34,6 +41,7 @@ export class UIManager {
   private weaponSlotBorders: Phaser.GameObjects.Rectangle[] = [];
   private weaponSymbols: Phaser.GameObjects.Text[] = [];
   private weaponLabels: Phaser.GameObjects.Text[] = [];
+  private weaponUpgradeBadges: Phaser.GameObjects.Text[] = [];
 
   private musicBtn: Phaser.GameObjects.Text;
   private musicBtnBg: Phaser.GameObjects.Rectangle;
@@ -208,10 +216,23 @@ export class UIManager {
         .setScrollFactor(0)
         .setDepth(102);
 
+      const badge = scene.add
+        .text(sx + SLOT_SIZE - 2, sy + 2, '', {
+          fontSize: '8px',
+          color: '#ffdd44',
+          fontFamily: 'monospace',
+          fontStyle: 'bold',
+        })
+        .setOrigin(1, 0)
+        .setScrollFactor(0)
+        .setDepth(103)
+        .setVisible(false);
+
       this.weaponSlotBorders.push(border);
       this.weaponSlotBgs.push(bg);
       this.weaponSymbols.push(sym);
       this.weaponLabels.push(lbl);
+      this.weaponUpgradeBadges.push(badge);
     });
 
   }
@@ -228,7 +249,7 @@ export class UIManager {
     this.musicBtnBg.setStrokeStyle(1, muted ? 0x333355 : 0x4444aa);
   }
 
-  update(stats: PlayerStats, level: number, score: number, elapsed: number, xp: number, xpToNext: number) {
+  update(stats: PlayerStats, level: number, score: number, elapsed: number, xp: number, xpToNext: number, getUpgradeCount?: (id: string) => number) {
     const hpPct = Math.max(0, stats.hp / stats.maxHp);
     this.hpBar.width = this.BAR_W * hpPct;
     this.hpText.setText(`${Math.ceil(stats.hp)} / ${stats.maxHp}`);
@@ -255,6 +276,20 @@ export class UIManager {
       this.weaponSlotBgs[i].setFillStyle(bgColor);
       this.weaponSymbols[i].setStyle({ color: symColor, fontStyle: active ? 'bold' : 'normal' });
       this.weaponLabels[i].setStyle({ color: lblColor });
+
+      // Update upgrade count badge
+      const badge = this.weaponUpgradeBadges[i];
+      if (active && getUpgradeCount) {
+        const upgradeIds = WEAPON_UPGRADE_IDS[wDef.key] ?? [];
+        const total = upgradeIds.reduce((sum, id) => sum + getUpgradeCount(id), 0);
+        if (total > 0) {
+          badge.setText(`+${total}`).setVisible(true);
+        } else {
+          badge.setVisible(false);
+        }
+      } else {
+        badge.setVisible(false);
+      }
     });
   }
 
@@ -285,5 +320,6 @@ export class UIManager {
     this.weaponSlotBgs.forEach(o => o.destroy());
     this.weaponSymbols.forEach(o => o.destroy());
     this.weaponLabels.forEach(o => o.destroy());
+    this.weaponUpgradeBadges.forEach(o => o.destroy());
   }
 }
