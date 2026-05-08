@@ -161,7 +161,7 @@ export class UIManager {
     const sfxY = this.PAD + 68;
     const musY = sfxY + btnH + 6;
 
-    // SFX toggle
+    // SFX toggle — independent channel, key [N]
     this.sfxBtnBg = scene.add
       .rectangle(btnX, sfxY, btnW, btnH, 0x1a1a30)
       .setStrokeStyle(1, 0x4444aa)
@@ -169,8 +169,8 @@ export class UIManager {
       .setScrollFactor(0)
       .setDepth(100);
     this.sfxBtn = scene.add
-      .text(btnX, sfxY, '🔊 SFX', {
-        fontSize: '10px', color: '#8888ff', fontFamily: 'monospace',
+      .text(btnX, sfxY, '🔊 SFX [N]', {
+        fontSize: '9px', color: '#8888ff', fontFamily: 'monospace',
       })
       .setOrigin(0.5, 0.5)
       .setScrollFactor(0)
@@ -180,7 +180,7 @@ export class UIManager {
     this.sfxBtnBg.on('pointerover', () => this.sfxBtnBg.setFillStyle(0x2a2a50));
     this.sfxBtnBg.on('pointerout',  () => this.sfxBtnBg.setFillStyle(0x1a1a30));
 
-    // Music toggle
+    // Music toggle — independent channel, key [M]
     this.musBtnBg = scene.add
       .rectangle(btnX, musY, btnW, btnH, 0x1a1a30)
       .setStrokeStyle(1, 0x4444aa)
@@ -188,8 +188,8 @@ export class UIManager {
       .setScrollFactor(0)
       .setDepth(100);
     this.musBtn = scene.add
-      .text(btnX, musY, '🎵 MUS', {
-        fontSize: '10px', color: '#8888ff', fontFamily: 'monospace',
+      .text(btnX, musY, '🎵 MUS [M]', {
+        fontSize: '9px', color: '#8888ff', fontFamily: 'monospace',
       })
       .setOrigin(0.5, 0.5)
       .setScrollFactor(0)
@@ -371,12 +371,12 @@ export class UIManager {
 
   private _refreshAudioBtns() {
     const sfxMuted = SoundManager.instance.muted;
-    this.sfxBtn.setText(sfxMuted ? '🔇 SFX' : '🔊 SFX');
+    this.sfxBtn.setText(sfxMuted ? '🔇 SFX [N]' : '🔊 SFX [N]');
     this.sfxBtn.setStyle({ color: sfxMuted ? '#555577' : '#8888ff' });
     this.sfxBtnBg.setStrokeStyle(1, sfxMuted ? 0x333355 : 0x4444aa);
 
     const musMuted = SoundManager.instance.musicMuted;
-    this.musBtn.setText(musMuted ? '🔇 MUS' : '🎵 MUS');
+    this.musBtn.setText(musMuted ? '🔇 MUS [M]' : '🎵 MUS [M]');
     this.musBtn.setStyle({ color: musMuted ? '#555577' : '#8888ff' });
     this.musBtnBg.setStrokeStyle(1, musMuted ? 0x333355 : 0x4444aa);
   }
