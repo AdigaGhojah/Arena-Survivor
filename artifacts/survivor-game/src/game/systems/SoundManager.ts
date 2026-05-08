@@ -8,6 +8,8 @@
  */
 export class SoundManager {
   private static _instance: SoundManager | null = null;
+  private static readonly MUTE_STORAGE_KEY = 'survivor_muted';
+
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private _muted = false;
@@ -56,7 +58,11 @@ export class SoundManager {
     4,  2,  0, -1,  3,  5,  4,  2,
   ];
 
-  private constructor() {}
+  private constructor() {
+    try {
+      this._muted = localStorage.getItem(SoundManager.MUTE_STORAGE_KEY) === 'true';
+    } catch { /* localStorage unavailable */ }
+  }
 
   static get instance(): SoundManager {
     if (!SoundManager._instance) {
@@ -106,10 +112,22 @@ export class SoundManager {
     return this.musicMasterGain;
   }
 
-  // ── SFX mute ───────────────────────────────────────────────────────────────
+  // ── Master mute (SFX + music) ───────────────────────────────────────────────
 
   get muted() { return this._muted; }
-  set muted(v: boolean) { this._muted = v; }
+  set muted(v: boolean) {
+    this._muted = v;
+    // Also silence / restore music gain
+    if (this.musicMasterGain && this.ctx) {
+      const t = this.ctx.currentTime;
+      if (v) {
+        this.musicMasterGain.gain.linearRampToValueAtTime(0, t + 0.3);
+      } else if (this.musicActive && !this._musicMuted) {
+        this.musicMasterGain.gain.linearRampToValueAtTime(this.MUSIC_VOLUME, t + 0.3);
+      }
+    }
+    try { localStorage.setItem(SoundManager.MUTE_STORAGE_KEY, String(v)); } catch {}
+  }
 
   // ── Music mute ─────────────────────────────────────────────────────────────
 
@@ -122,7 +140,7 @@ export class SoundManager {
     const t = ctx.currentTime;
     if (v) {
       this.musicMasterGain.gain.linearRampToValueAtTime(0, t + 0.3);
-    } else if (this.musicActive) {
+    } else if (this.musicActive && !this._muted) {
       this.musicMasterGain.gain.linearRampToValueAtTime(this.MUSIC_VOLUME, t + 0.3);
     }
   }
@@ -143,8 +161,8 @@ export class SoundManager {
     const t = ctx.currentTime;
     dest.gain.cancelScheduledValues(t);
     dest.gain.setValueAtTime(0, t);
-    // Only ramp up if not muted; muted state keeps gain at 0 until unmute
-    if (!this._musicMuted) {
+    // Only ramp up if neither master mute nor music mute is active
+    if (!this._muted && !this._musicMuted) {
       dest.gain.linearRampToValueAtTime(this.MUSIC_VOLUME, t + 2.0);
     }
 
@@ -345,7 +363,7 @@ export class SoundManager {
     const dest = this.musicDest();
     if (!ctx || !dest) return;
 
-    if (!this._musicMuted) {
+    if (!this._muted && !this._musicMuted) {
       const t = ctx.currentTime;
       dest.gain.cancelScheduledValues(t);
       dest.gain.setValueAtTime(dest.gain.value, t);

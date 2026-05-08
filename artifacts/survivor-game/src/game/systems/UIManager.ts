@@ -136,7 +136,7 @@ export class UIManager {
       .setScrollFactor(0)
       .setDepth(100);
 
-    // ——— Music mute toggle (top-right, below timer) ———
+    // ——— Mute toggle (top-right, below timer) ———
     const btnW = 52;
     const btnH = 20;
     const btnX = W - this.PAD - btnW / 2;
@@ -148,22 +148,22 @@ export class UIManager {
       .setScrollFactor(0)
       .setDepth(100);
     this.musicBtn = scene.add
-      .text(btnX, btnY, '♪ ON', {
+      .text(btnX, btnY, '🔊 ON', {
         fontSize: '10px', color: '#8888ff', fontFamily: 'monospace',
       })
       .setOrigin(0.5, 0.5)
       .setScrollFactor(0)
       .setDepth(101);
 
-    this.musicBtnBg.on('pointerdown', () => this._toggleMusic());
+    this.musicBtnBg.on('pointerdown', () => this._toggleMute());
     this.musicBtnBg.on('pointerover', () => this.musicBtnBg.setFillStyle(0x2a2a50));
     this.musicBtnBg.on('pointerout',  () => this.musicBtnBg.setFillStyle(0x1a1a30));
 
     // M key shortcut — stored so we can remove it in destroy()
-    this._onMKey = () => this._toggleMusic();
+    this._onMKey = () => this._toggleMute();
     scene.input.keyboard?.on('keydown-M', this._onMKey);
 
-    this._refreshMusicBtn();
+    this._refreshMuteBtn();
 
     // ——— Weapon bar (bottom-left, above XP bar) ———
     const slotBaseX = this.PAD;
@@ -216,14 +216,14 @@ export class UIManager {
 
   }
 
-  private _toggleMusic() {
-    SoundManager.instance.musicMuted = !SoundManager.instance.musicMuted;
-    this._refreshMusicBtn();
+  private _toggleMute() {
+    SoundManager.instance.muted = !SoundManager.instance.muted;
+    this._refreshMuteBtn();
   }
 
-  private _refreshMusicBtn() {
-    const muted = SoundManager.instance.musicMuted;
-    this.musicBtn.setText(muted ? '♪ OFF' : '♪ ON');
+  private _refreshMuteBtn() {
+    const muted = SoundManager.instance.muted;
+    this.musicBtn.setText(muted ? '🔇 OFF' : '🔊 ON');
     this.musicBtn.setStyle({ color: muted ? '#555577' : '#8888ff' });
     this.musicBtnBg.setStrokeStyle(1, muted ? 0x333355 : 0x4444aa);
   }
