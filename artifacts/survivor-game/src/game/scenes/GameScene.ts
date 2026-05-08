@@ -53,11 +53,16 @@ export class GameScene extends Phaser.Scene {
     this.ui = new UIManager(this, this.player.stats);
     this.syncWeapons();
 
+    // Start background music — fades in over 2 s
+    SoundManager.instance.startMusic();
+
     this.events.on(EVENTS.UPGRADE_CHOSEN, (upgradeId: string) => {
       this.upgradeSystem.applyChoice(upgradeId, this.player.stats);
       this.syncWeapons();
       this.gsm.setPaused(false);
       this.scene.stop('LevelUpScene');
+      // Resume music after the upgrade card is dismissed
+      SoundManager.instance.resumeMusic();
     });
   }
 
@@ -169,6 +174,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private triggerLevelUp() {
+    // Fade music out while the upgrade card is shown
+    SoundManager.instance.pauseMusic();
+    SoundManager.instance.playLevelUp();
     this.gsm.setPaused(true);
     const choices = this.upgradeSystem.generateChoices(3, this.player.stats);
     this.scene.launch('LevelUpScene', {
@@ -179,6 +187,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleGameOver() {
+    // Fade music out before playing the death sting
+    SoundManager.instance.stopMusic(1.0);
     SoundManager.instance.playDeath();
     this.gsm.setGameOver();
     this.upgradeSystem.clearPending();

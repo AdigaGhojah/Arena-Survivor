@@ -1,6 +1,10 @@
 /**
  * SoundManager — procedural audio via Web Audio API.
  * All sounds are synthesized at runtime; no external files needed.
+ *
+ * Two independent audio paths:
+ *   SFX  → masterGain (gain 0.35) → destination
+ *   Music → musicMasterGain       → destination
  */
 export class SoundManager {
   private static _instance: SoundManager | null = null;
@@ -13,6 +17,45 @@ export class SoundManager {
   private readonly HIT_THROTTLE_MS = 60;
   private readonly XP_THROTTLE_MS = 120;
 
+  // ── Music state ────────────────────────────────────────────────────────────
+  private musicMasterGain: GainNode | null = null;
+  private _musicMuted = false;
+  private musicActive = false;
+  /** Target gain when music is playing (not muted) */
+  private readonly MUSIC_VOLUME = 0.22;
+
+  // Continuous drone oscillators
+  private musicBassOsc: OscillatorNode | null = null;
+  private musicPad1: OscillatorNode | null = null;
+  private musicPad2: OscillatorNode | null = null;
+  private musicPadGain: GainNode | null = null;
+  private musicBassGain: GainNode | null = null;
+  // LFO oscillators (must be tracked for proper teardown)
+  private musicLfoBass: OscillatorNode | null = null;
+  private musicLfoPad: OscillatorNode | null = null;
+
+  // Melody step-sequencer
+  private musicSchedulerTimer: ReturnType<typeof setTimeout> | null = null;
+  private musicNextNoteTime = 0;
+  private musicStepIndex = 0;
+
+  // BPM / rhythm
+  private readonly BPM = 112;
+  private readonly STEP = (60 / this.BPM) / 2;   // 8th note in seconds (~0.268 s)
+  private readonly LOOKAHEAD = 0.1;               // schedule this far ahead (s)
+  private readonly SCHED_INTERVAL_MS = 80;        // re-schedule every N ms
+
+  // Minor-pentatonic scale (A): A3 C4 D4 E4 G4 A4 C5
+  private readonly SCALE = [220, 261.63, 293.66, 329.63, 392.0, 440.0, 523.25];
+
+  // Melody pattern: indices into SCALE; -1 = rest
+  private readonly MELODY_PATTERN = [
+    0, -1,  2,  4,  2, -1,  1,  4,
+    3,  5,  4,  2,  6,  4,  2,  1,
+    0, -1,  4,  2,  3, -1,  2,  5,
+    4,  2,  0, -1,  3,  5,  4,  2,
+  ];
+
   private constructor() {}
 
   static get instance(): SoundManager {
@@ -22,17 +65,27 @@ export class SoundManager {
     return SoundManager._instance;
   }
 
+  // ── Context / routing helpers ───────────────────────────────────────────────
+
   private getCtx(): AudioContext | null {
     if (this.ctx?.state === 'closed') {
       this.ctx = null;
       this.masterGain = null;
+      this.musicMasterGain = null;
     }
     if (!this.ctx) {
       try {
         this.ctx = new AudioContext();
+
+        // SFX path
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.value = 0.35;
         this.masterGain.connect(this.ctx.destination);
+
+        // Music path (independent gain node)
+        this.musicMasterGain = this.ctx.createGain();
+        this.musicMasterGain.gain.value = 0;
+        this.musicMasterGain.connect(this.ctx.destination);
       } catch {
         return null;
       }
@@ -48,8 +101,265 @@ export class SoundManager {
     return this._muted ? null : this.masterGain;
   }
 
+  private musicDest(): GainNode | null {
+    this.getCtx();
+    return this.musicMasterGain;
+  }
+
+  // ── SFX mute ───────────────────────────────────────────────────────────────
+
   get muted() { return this._muted; }
   set muted(v: boolean) { this._muted = v; }
+
+  // ── Music mute ─────────────────────────────────────────────────────────────
+
+  get musicMuted() { return this._musicMuted; }
+  set musicMuted(v: boolean) {
+    this._musicMuted = v;
+    if (!this.musicMasterGain) return;
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (v) {
+      this.musicMasterGain.gain.linearRampToValueAtTime(0, t + 0.3);
+    } else if (this.musicActive) {
+      this.musicMasterGain.gain.linearRampToValueAtTime(this.MUSIC_VOLUME, t + 0.3);
+    }
+  }
+
+  // ── Music playback ─────────────────────────────────────────────────────────
+
+  /** Start the background music with a fade-in.
+   *  Always initializes audio nodes regardless of mute state —
+   *  mute is handled by setting musicMasterGain to 0, not by skipping init.
+   */
+  startMusic() {
+    const ctx = this.getCtx();
+    const dest = this.musicDest();
+    if (!ctx || !dest || this.musicActive) return;
+
+    this.musicActive = true;
+
+    const t = ctx.currentTime;
+    dest.gain.cancelScheduledValues(t);
+    dest.gain.setValueAtTime(0, t);
+    // Only ramp up if not muted; muted state keeps gain at 0 until unmute
+    if (!this._musicMuted) {
+      dest.gain.linearRampToValueAtTime(this.MUSIC_VOLUME, t + 2.0);
+    }
+
+    // ── Bass drone ────────────────────────────────────────────────────────────
+    this.musicBassGain = ctx.createGain();
+    this.musicBassGain.gain.value = 0.55;
+    this.musicBassGain.connect(dest);
+
+    this.musicBassOsc = ctx.createOscillator();
+    this.musicBassOsc.type = 'sine';
+    this.musicBassOsc.frequency.value = 110; // A2
+    this.musicBassOsc.connect(this.musicBassGain);
+    this.musicBassOsc.start(t);
+
+    // Slow LFO on bass for subtle movement (tracked for teardown)
+    this.musicLfoBass = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    this.musicLfoBass.type = 'sine';
+    this.musicLfoBass.frequency.value = 0.15;
+    lfoGain.gain.value = 2.5; // ±2.5 Hz detune
+    this.musicLfoBass.connect(lfoGain);
+    lfoGain.connect(this.musicBassOsc.frequency);
+    this.musicLfoBass.start(t);
+
+    // ── Ambient pad (two slightly detuned oscillators) ────────────────────────
+    this.musicPadGain = ctx.createGain();
+    this.musicPadGain.gain.value = 0.22;
+
+    const padFilter = ctx.createBiquadFilter();
+    padFilter.type = 'lowpass';
+    padFilter.frequency.value = 900;
+    padFilter.Q.value = 0.7;
+
+    this.musicPadGain.connect(padFilter);
+    padFilter.connect(dest);
+
+    this.musicPad1 = ctx.createOscillator();
+    this.musicPad1.type = 'triangle';
+    this.musicPad1.frequency.value = 220.0; // A3
+    this.musicPad1.connect(this.musicPadGain);
+    this.musicPad1.start(t);
+
+    this.musicPad2 = ctx.createOscillator();
+    this.musicPad2.type = 'triangle';
+    this.musicPad2.frequency.value = 220.4; // A3 slightly detuned → chorus
+    this.musicPad2.connect(this.musicPadGain);
+    this.musicPad2.start(t);
+
+    // Slow volume LFO on pad (tracked for teardown)
+    this.musicLfoPad = ctx.createOscillator();
+    const padLfoGain = ctx.createGain();
+    this.musicLfoPad.type = 'sine';
+    this.musicLfoPad.frequency.value = 0.08;
+    padLfoGain.gain.value = 0.06;
+    this.musicLfoPad.connect(padLfoGain);
+    padLfoGain.connect(this.musicPadGain.gain);
+    this.musicLfoPad.start(t);
+
+    // ── Melody step sequencer ─────────────────────────────────────────────────
+    this.musicStepIndex = 0;
+    this.musicNextNoteTime = ctx.currentTime + 2.0; // wait for fade-in
+    this._scheduleMelodyLoop(ctx, dest);
+  }
+
+  private _scheduleMelodyLoop(ctx: AudioContext, dest: GainNode) {
+    const schedule = () => {
+      if (!this.musicActive) return;
+
+      const now = ctx.currentTime;
+      const until = now + this.LOOKAHEAD + this.STEP;
+
+      while (this.musicNextNoteTime < until) {
+        const stepFreqIdx = this.MELODY_PATTERN[
+          this.musicStepIndex % this.MELODY_PATTERN.length
+        ];
+        this.musicStepIndex++;
+
+        if (stepFreqIdx >= 0) {
+          this._playMelodyNote(ctx, dest, this.SCALE[stepFreqIdx], this.musicNextNoteTime);
+        }
+
+        this.musicNextNoteTime += this.STEP;
+      }
+
+      this.musicSchedulerTimer = setTimeout(schedule, this.SCHED_INTERVAL_MS);
+    };
+
+    schedule();
+  }
+
+  private _playMelodyNote(ctx: AudioContext, dest: GainNode, freq: number, at: number) {
+    const noteGain = ctx.createGain();
+    noteGain.gain.setValueAtTime(0, at);
+    noteGain.gain.linearRampToValueAtTime(0.28, at + 0.02);
+    noteGain.gain.setValueAtTime(0.28, at + this.STEP * 0.55);
+    noteGain.gain.exponentialRampToValueAtTime(0.001, at + this.STEP * 0.95);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq * 1.8;
+    filter.Q.value = 1.2;
+
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = freq;
+
+    // Slight pitch "pluck" sweep
+    osc.frequency.setValueAtTime(freq * 1.04, at);
+    osc.frequency.exponentialRampToValueAtTime(freq, at + 0.06);
+
+    osc.connect(filter);
+    filter.connect(noteGain);
+    noteGain.connect(dest);
+
+    const stop = at + this.STEP * 1.1;
+    osc.start(at);
+    osc.stop(stop);
+  }
+
+  /** Fade out music (game over or scene change). */
+  stopMusic(fadeDuration = 1.5) {
+    if (!this.musicActive) return;
+    this.musicActive = false;
+
+    if (this.musicSchedulerTimer !== null) {
+      clearTimeout(this.musicSchedulerTimer);
+      this.musicSchedulerTimer = null;
+    }
+
+    // Capture the current session's oscillators NOW (before class fields
+    // could be reassigned by a new run starting during the fade-out).
+    const bassOsc = this.musicBassOsc;
+    const pad1    = this.musicPad1;
+    const pad2    = this.musicPad2;
+    const lfoBass = this.musicLfoBass;
+    const lfoPad  = this.musicLfoPad;
+
+    // Clear class fields immediately so a new startMusic() call gets a clean slate.
+    this.musicBassOsc  = null;
+    this.musicPad1     = null;
+    this.musicPad2     = null;
+    this.musicBassGain = null;
+    this.musicPadGain  = null;
+    this.musicLfoBass  = null;
+    this.musicLfoPad   = null;
+
+    const ctx  = this.ctx;
+    const dest = this.musicMasterGain;
+    if (!ctx || !dest) {
+      // No audio context — kill captured nodes directly.
+      try { bassOsc?.stop(); } catch { /* already stopped */ }
+      try { pad1?.stop();    } catch { /* already stopped */ }
+      try { pad2?.stop();    } catch { /* already stopped */ }
+      try { lfoBass?.stop(); } catch { /* already stopped */ }
+      try { lfoPad?.stop();  } catch { /* already stopped */ }
+      return;
+    }
+
+    const t = ctx.currentTime;
+    dest.gain.cancelScheduledValues(t);
+    dest.gain.setValueAtTime(dest.gain.value, t);
+    dest.gain.linearRampToValueAtTime(0, t + fadeDuration);
+
+    // Stop ALL captured oscillators (not class fields) after the fade.
+    setTimeout(() => {
+      try { bassOsc?.stop(); } catch { /* already stopped */ }
+      try { pad1?.stop();    } catch { /* already stopped */ }
+      try { pad2?.stop();    } catch { /* already stopped */ }
+      try { lfoBass?.stop(); } catch { /* already stopped */ }
+      try { lfoPad?.stop();  } catch { /* already stopped */ }
+    }, (fadeDuration + 0.1) * 1000);
+  }
+
+  /** Fade music out during a pause (level-up screen, etc.). */
+  pauseMusic() {
+    if (!this.musicActive) return;
+
+    if (this.musicSchedulerTimer !== null) {
+      clearTimeout(this.musicSchedulerTimer);
+      this.musicSchedulerTimer = null;
+    }
+
+    const ctx = this.ctx;
+    const dest = this.musicMasterGain;
+    if (!ctx || !dest) return;
+
+    const t = ctx.currentTime;
+    dest.gain.cancelScheduledValues(t);
+    dest.gain.setValueAtTime(dest.gain.value, t);
+    dest.gain.linearRampToValueAtTime(0, t + 0.4);
+  }
+
+  /** Fade music back in after a pause (only if not muted). */
+  resumeMusic() {
+    if (!this.musicActive) return;
+
+    const ctx = this.getCtx();
+    const dest = this.musicDest();
+    if (!ctx || !dest) return;
+
+    if (!this._musicMuted) {
+      const t = ctx.currentTime;
+      dest.gain.cancelScheduledValues(t);
+      dest.gain.setValueAtTime(dest.gain.value, t);
+      dest.gain.linearRampToValueAtTime(this.MUSIC_VOLUME, t + 0.5);
+    }
+
+    // Restart scheduler
+    const t = ctx.currentTime;
+    this.musicNextNoteTime = Math.max(this.musicNextNoteTime, t + 0.5);
+    this._scheduleMelodyLoop(ctx, dest);
+  }
+
+
+  // ── SFX methods ────────────────────────────────────────────────────────────
 
   /** Short zap — Magic Bolt fires */
   playAttack() {

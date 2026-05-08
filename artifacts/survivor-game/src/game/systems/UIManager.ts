@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { PlayerStats } from '../types';
 import { CHARACTERS } from '../data/characters';
+import { SoundManager } from './SoundManager';
 
 const WEAPONS = [
   { key: 'magicBolt',     label: 'BOLT',   symbol: '★', color: 0x4488ff, isActive: (_s: PlayerStats) => true },
@@ -33,6 +34,10 @@ export class UIManager {
   private weaponSlotBorders: Phaser.GameObjects.Rectangle[] = [];
   private weaponSymbols: Phaser.GameObjects.Text[] = [];
   private weaponLabels: Phaser.GameObjects.Text[] = [];
+
+  private musicBtn: Phaser.GameObjects.Text;
+  private musicBtnBg: Phaser.GameObjects.Rectangle;
+  private _onMKey: (() => void) | null = null;
 
   private readonly BAR_W = 180;
   private readonly BAR_H = 14;
@@ -131,6 +136,35 @@ export class UIManager {
       .setScrollFactor(0)
       .setDepth(100);
 
+    // ——— Music mute toggle (top-right, below timer) ———
+    const btnW = 52;
+    const btnH = 20;
+    const btnX = W - this.PAD - btnW / 2;
+    const btnY = this.PAD + 68;
+    this.musicBtnBg = scene.add
+      .rectangle(btnX, btnY, btnW, btnH, 0x1a1a30)
+      .setStrokeStyle(1, 0x4444aa)
+      .setInteractive({ useHandCursor: true })
+      .setScrollFactor(0)
+      .setDepth(100);
+    this.musicBtn = scene.add
+      .text(btnX, btnY, '♪ ON', {
+        fontSize: '10px', color: '#8888ff', fontFamily: 'monospace',
+      })
+      .setOrigin(0.5, 0.5)
+      .setScrollFactor(0)
+      .setDepth(101);
+
+    this.musicBtnBg.on('pointerdown', () => this._toggleMusic());
+    this.musicBtnBg.on('pointerover', () => this.musicBtnBg.setFillStyle(0x2a2a50));
+    this.musicBtnBg.on('pointerout',  () => this.musicBtnBg.setFillStyle(0x1a1a30));
+
+    // M key shortcut — stored so we can remove it in destroy()
+    this._onMKey = () => this._toggleMusic();
+    scene.input.keyboard?.on('keydown-M', this._onMKey);
+
+    this._refreshMusicBtn();
+
     // ——— Weapon bar (bottom-left, above XP bar) ———
     const slotBaseX = this.PAD;
     const slotBaseY = H - 10 - SLOT_SIZE - 18;
@@ -182,6 +216,18 @@ export class UIManager {
 
   }
 
+  private _toggleMusic() {
+    SoundManager.instance.musicMuted = !SoundManager.instance.musicMuted;
+    this._refreshMusicBtn();
+  }
+
+  private _refreshMusicBtn() {
+    const muted = SoundManager.instance.musicMuted;
+    this.musicBtn.setText(muted ? '♪ OFF' : '♪ ON');
+    this.musicBtn.setStyle({ color: muted ? '#555577' : '#8888ff' });
+    this.musicBtnBg.setStrokeStyle(1, muted ? 0x333355 : 0x4444aa);
+  }
+
   update(stats: PlayerStats, level: number, score: number, elapsed: number, xp: number, xpToNext: number) {
     const hpPct = Math.max(0, stats.hp / stats.maxHp);
     this.hpBar.width = this.BAR_W * hpPct;
@@ -213,6 +259,13 @@ export class UIManager {
   }
 
   destroy() {
+    // Remove the keyboard listener before destroying so repeated runs
+    // don't accumulate stale handlers on the scene's keyboard plugin.
+    if (this._onMKey) {
+      this.scene.input.keyboard?.off('keydown-M', this._onMKey);
+      this._onMKey = null;
+    }
+
     this.portraitBg.destroy();
     this.portraitSymbol.destroy();
     this.charNameText.destroy();
@@ -225,6 +278,8 @@ export class UIManager {
     this.levelText.destroy();
     this.scoreText.destroy();
     this.timerText.destroy();
+    this.musicBtnBg.destroy();
+    this.musicBtn.destroy();
 
     this.weaponSlotBorders.forEach(o => o.destroy());
     this.weaponSlotBgs.forEach(o => o.destroy());
