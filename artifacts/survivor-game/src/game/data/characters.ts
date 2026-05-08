@@ -1,5 +1,10 @@
 import type { CharacterKey, PlayerStats } from '../types';
 
+export interface UnlockCondition {
+  description: string;
+  check: (elapsed: number, level: number) => boolean;
+}
+
 export interface CharacterDef {
   key: CharacterKey;
   name: string;
@@ -11,6 +16,7 @@ export interface CharacterDef {
   specialty: string;
   stats: PlayerStats;
   statSummary: Array<{ label: string; value: string }>;
+  unlockCondition: UnlockCondition | null;
 }
 
 export const CHARACTERS: Record<CharacterKey, CharacterDef> = {
@@ -54,6 +60,7 @@ export const CHARACTERS: Record<CharacterKey, CharacterDef> = {
       { label: 'DMG',   value: '20   █████' },
       { label: 'Speed', value: '155  █████' },
     ],
+    unlockCondition: null,
   },
 
   mage: {
@@ -96,6 +103,10 @@ export const CHARACTERS: Record<CharacterKey, CharacterDef> = {
       { label: 'DMG',   value: '35   ████████' },
       { label: 'Speed', value: '145  ████' },
     ],
+    unlockCondition: {
+      description: 'Survive 5 minutes in any run',
+      check: (elapsed: number) => elapsed >= 300,
+    },
   },
 
   rogue: {
@@ -138,6 +149,10 @@ export const CHARACTERS: Record<CharacterKey, CharacterDef> = {
       { label: 'DMG',   value: '22   █████' },
       { label: 'Speed', value: '210  ████████' },
     ],
+    unlockCondition: {
+      description: 'Survive 3 minutes in any run',
+      check: (elapsed: number) => elapsed >= 180,
+    },
   },
 };
 

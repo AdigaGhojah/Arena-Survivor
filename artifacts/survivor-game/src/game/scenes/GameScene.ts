@@ -193,6 +193,7 @@ export class GameScene extends Phaser.Scene {
       score: this.gsm.state.score,
       elapsed: this.gsm.state.elapsed,
       level: this.gsm.state.level,
+      characterKey: this.player.stats.characterKey,
     });
   }
 

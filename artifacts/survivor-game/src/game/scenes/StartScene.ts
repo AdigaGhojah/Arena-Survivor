@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { CHARACTERS, CHARACTER_ORDER } from '../data/characters';
+import { getUnlockedCharacters } from '../data/unlocks';
 import type { CharacterKey } from '../types';
 import type { CharacterDef } from '../data/characters';
 
@@ -10,7 +11,7 @@ export class StartScene extends Phaser.Scene {
   private descText!: Phaser.GameObjects.Text;
   private playBtn!: Phaser.GameObjects.Rectangle;
   private playBtnText!: Phaser.GameObjects.Text;
-  private titleGlow!: Phaser.GameObjects.Text;
+  private unlockedChars!: Set<CharacterKey>;
 
   constructor() {
     super({ key: 'StartScene' });
@@ -21,6 +22,7 @@ export class StartScene extends Phaser.Scene {
     const H = this.scale.height;
 
     this.cameras.main.setBackgroundColor(0x08080f);
+    this.unlockedChars = getUnlockedCharacters();
     this.selectedKey = 'warrior';
 
     this.buildBackground(W, H);
@@ -98,61 +100,83 @@ export class StartScene extends Phaser.Scene {
     CHARACTER_ORDER.forEach((key, i) => {
       const def = CHARACTERS[key];
       const cx = startX + i * spacing + cardW / 2;
+      const isUnlocked = this.unlockedChars.has(key);
 
       const bg = this.add.rectangle(cx, cardY, cardW, cardH, 0x111122)
-        .setOrigin(0.5).setDepth(3).setInteractive({ useHandCursor: true });
+        .setOrigin(0.5).setDepth(3).setInteractive({ useHandCursor: isUnlocked });
       const border = this.add.rectangle(cx, cardY, cardW, cardH)
         .setStrokeStyle(2, 0x333355).setOrigin(0.5).setDepth(4);
 
       this.cardBgs.push(bg);
       this.cardBorders.push(border);
 
-      const portraitY = cardY - cardH / 2 + 56;
-      const portrait = this.add.circle(cx, portraitY, 28, def.color).setDepth(5);
-      this.add.text(cx, portraitY, def.symbol, {
-        fontSize: '22px', color: '#ffffff', fontFamily: 'monospace', fontStyle: 'bold',
-      }).setOrigin(0.5).setDepth(6);
+      const cardAlpha = isUnlocked ? 1 : 0.38;
 
-      this.tweens.add({
-        targets: portrait,
-        scaleX: 1.06, scaleY: 1.06,
-        duration: 1400 + i * 200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
-        delay: i * 300,
-      });
+      const portraitY = cardY - cardH / 2 + 56;
+      const portrait = this.add.circle(cx, portraitY, 28, isUnlocked ? def.color : 0x444455)
+        .setDepth(5).setAlpha(cardAlpha);
+      this.add.text(cx, portraitY, isUnlocked ? def.symbol : '?', {
+        fontSize: '22px', color: isUnlocked ? '#ffffff' : '#666677', fontFamily: 'monospace', fontStyle: 'bold',
+      }).setOrigin(0.5).setDepth(6).setAlpha(cardAlpha);
+
+      if (isUnlocked) {
+        this.tweens.add({
+          targets: portrait,
+          scaleX: 1.06, scaleY: 1.06,
+          duration: 1400 + i * 200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
+          delay: i * 300,
+        });
+      }
 
       this.add.text(cx, cardY - cardH / 2 + 102, def.label, {
-        fontSize: '14px', color: '#ffffff', fontFamily: 'monospace', fontStyle: 'bold',
-      }).setOrigin(0.5).setDepth(5);
+        fontSize: '14px', color: isUnlocked ? '#ffffff' : '#555566', fontFamily: 'monospace', fontStyle: 'bold',
+      }).setOrigin(0.5).setDepth(5).setAlpha(cardAlpha);
 
       def.statSummary.forEach((s, si) => {
         const sy = cardY - cardH / 2 + 126 + si * 26;
         this.add.text(cx - cardW / 2 + 10, sy, s.label, {
-          fontSize: '10px', color: '#aaaaaa', fontFamily: 'monospace',
-        }).setOrigin(0, 0.5).setDepth(5);
+          fontSize: '10px', color: isUnlocked ? '#aaaaaa' : '#444455', fontFamily: 'monospace',
+        }).setOrigin(0, 0.5).setDepth(5).setAlpha(cardAlpha);
         this.add.text(cx + cardW / 2 - 10, sy, s.value.split(' ')[0], {
-          fontSize: '10px', color: '#ffffff', fontFamily: 'monospace',
-        }).setOrigin(1, 0.5).setDepth(5);
+          fontSize: '10px', color: isUnlocked ? '#ffffff' : '#555566', fontFamily: 'monospace',
+        }).setOrigin(1, 0.5).setDepth(5).setAlpha(cardAlpha);
       });
 
       const dividerY = cardY - cardH / 2 + 208;
       const divG = this.add.graphics().setDepth(5);
-      divG.lineStyle(1, def.color, 0.3);
+      divG.lineStyle(1, isUnlocked ? def.color : 0x333344, 0.3);
       divG.moveTo(cx - cardW / 2 + 10, dividerY);
       divG.lineTo(cx + cardW / 2 - 10, dividerY);
       divG.strokePath();
 
       const specialtyY = cardY - cardH / 2 + 222;
-      this.add.text(cx, specialtyY, `✦ ${def.specialty}`, {
-        fontSize: '10px', color: def.accentColor, fontFamily: 'monospace', fontStyle: 'bold',
-      }).setOrigin(0.5, 0.5).setDepth(5);
+      if (isUnlocked) {
+        this.add.text(cx, specialtyY, `✦ ${def.specialty}`, {
+          fontSize: '10px', color: def.accentColor, fontFamily: 'monospace', fontStyle: 'bold',
+        }).setOrigin(0.5, 0.5).setDepth(5);
+      } else {
+        const lockY = cardY - cardH / 2 + 204;
+        this.add.text(cx, lockY, '🔒', {
+          fontSize: '14px', fontFamily: 'monospace',
+        }).setOrigin(0.5, 0.5).setDepth(5).setAlpha(0.6);
 
-      bg.on('pointerdown', () => this.selectCharacter(key));
-      bg.on('pointerover', () => {
-        if (this.selectedKey !== key) bg.setFillStyle(0x1a1a33);
-      });
-      bg.on('pointerout', () => {
-        if (this.selectedKey !== key) bg.setFillStyle(0x111122);
-      });
+        if (def.unlockCondition) {
+          this.add.text(cx, lockY + 22, def.unlockCondition.description, {
+            fontSize: '9px', color: '#888899', fontFamily: 'monospace',
+            align: 'center', wordWrap: { width: cardW - 12 },
+          }).setOrigin(0.5, 0).setDepth(5).setAlpha(0.85);
+        }
+      }
+
+      if (isUnlocked) {
+        bg.on('pointerdown', () => this.selectCharacter(key));
+        bg.on('pointerover', () => {
+          if (this.selectedKey !== key) bg.setFillStyle(0x1a1a33);
+        });
+        bg.on('pointerout', () => {
+          if (this.selectedKey !== key) bg.setFillStyle(0x111122);
+        });
+      }
     });
 
     const descY = H * 0.50 + cardH / 2 + 18;
@@ -197,6 +221,8 @@ export class StartScene extends Phaser.Scene {
   }
 
   private selectCharacter(key: CharacterKey) {
+    if (!this.unlockedChars.has(key)) return;
+
     this.selectedKey = key;
     const def: CharacterDef = CHARACTERS[key];
 
@@ -211,9 +237,11 @@ export class StartScene extends Phaser.Scene {
   }
 
   private shiftSelection(dir: -1 | 1) {
-    const idx = CHARACTER_ORDER.indexOf(this.selectedKey);
-    const next = (idx + dir + CHARACTER_ORDER.length) % CHARACTER_ORDER.length;
-    this.selectCharacter(CHARACTER_ORDER[next]);
+    const unlockedInOrder = CHARACTER_ORDER.filter((k) => this.unlockedChars.has(k));
+    const idx = unlockedInOrder.indexOf(this.selectedKey);
+    if (idx === -1) return;
+    const next = (idx + dir + unlockedInOrder.length) % unlockedInOrder.length;
+    this.selectCharacter(unlockedInOrder[next]);
   }
 
   private startGame() {

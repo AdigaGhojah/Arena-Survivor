@@ -1,4 +1,7 @@
 import Phaser from 'phaser';
+import { CHARACTERS } from '../data/characters';
+import { checkAndGrantUnlocks } from '../data/unlocks';
+import type { CharacterKey } from '../types';
 
 interface GameOverData {
   score: number;
@@ -18,17 +21,17 @@ export class GameOverScene extends Phaser.Scene {
 
     this.cameras.main.setBackgroundColor(0x08080f);
 
+    const newlyUnlocked = checkAndGrantUnlocks(elapsed, level);
+
     const mins = Math.floor(elapsed / 60);
     const secs = Math.floor(elapsed % 60).toString().padStart(2, '0');
 
-    // Title
     this.add
       .text(W / 2, H * 0.2, 'GAME OVER', {
         fontSize: '48px', color: '#ff4444', fontFamily: 'monospace', fontStyle: 'bold',
       })
       .setOrigin(0.5);
 
-    // Stats panel
     const panelW = 320;
     const panelH = 180;
     const panelY = H * 0.47;
@@ -50,33 +53,80 @@ export class GameOverScene extends Phaser.Scene {
       }).setOrigin(1, 0.5);
     });
 
-    // Restart button
-    const btnY = H * 0.72;
+    if (newlyUnlocked.length > 0) {
+      this.buildUnlockBanner(W, H, newlyUnlocked);
+    } else {
+      this.buildRestartButton(W, H * 0.72);
+      this.buildScoreDisplay(W, H, score);
+    }
+  }
+
+  private buildUnlockBanner(W: number, H: number, keys: CharacterKey[]) {
+    const bannerY = H * 0.70;
+    const bannerW = 340;
+    const bannerH = keys.length > 1 ? 110 + (keys.length - 1) * 36 : 110;
+
+    const bannerBg = this.add.rectangle(W / 2, bannerY, bannerW, bannerH, 0x0a1a0a).setOrigin(0.5).setDepth(10);
+    this.add.rectangle(W / 2, bannerY, bannerW, bannerH).setStrokeStyle(2, 0x44ee88).setOrigin(0.5).setDepth(11);
+
+    this.tweens.add({
+      targets: bannerBg,
+      alpha: { from: 0.7, to: 1 },
+      duration: 600,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+
+    this.add.text(W / 2, bannerY - bannerH / 2 + 18, '★  CHARACTER UNLOCKED  ★', {
+      fontSize: '13px', color: '#44ee88', fontFamily: 'monospace', fontStyle: 'bold',
+    }).setOrigin(0.5).setDepth(12);
+
+    keys.forEach((key, idx) => {
+      const def = CHARACTERS[key];
+      const rowY = bannerY - bannerH / 2 + 52 + idx * 36;
+
+      this.add.circle(W / 2 - 50, rowY, 14, def.color).setDepth(12);
+      this.add.text(W / 2 - 50, rowY, def.symbol, {
+        fontSize: '13px', color: '#ffffff', fontFamily: 'monospace', fontStyle: 'bold',
+      }).setOrigin(0.5).setDepth(13);
+
+      this.add.text(W / 2 - 28, rowY, def.name, {
+        fontSize: '14px', color: def.accentColor, fontFamily: 'monospace', fontStyle: 'bold',
+      }).setOrigin(0, 0.5).setDepth(12);
+    });
+
+    this.buildRestartButton(W, bannerY + bannerH / 2 + 36);
+  }
+
+  private buildRestartButton(W: number, btnY: number) {
     const btnBg = this.add
       .rectangle(W / 2, btnY, 200, 50, 0x4422aa)
-      .setInteractive({ useHandCursor: true });
-    const btnText = this.add
+      .setInteractive({ useHandCursor: true })
+      .setDepth(5);
+    this.add
       .text(W / 2, btnY, 'PLAY AGAIN', {
         fontSize: '18px', color: '#ffffff', fontFamily: 'monospace', fontStyle: 'bold',
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(6);
 
     btnBg.on('pointerover', () => { btnBg.setFillStyle(0x6633cc); });
     btnBg.on('pointerout',  () => { btnBg.setFillStyle(0x4422aa); });
     btnBg.on('pointerdown', () => { this.restartGame(); });
 
-    // Also allow Enter / Space to restart
     this.input.keyboard?.once('keydown-ENTER', () => this.restartGame());
     this.input.keyboard?.once('keydown-SPACE', () => this.restartGame());
 
-    // Subtle hint
     this.add
-      .text(W / 2, btnY + 40, 'or press ENTER / SPACE', {
+      .text(W / 2, btnY + 36, 'or press ENTER / SPACE', {
         fontSize: '11px', color: '#555577', fontFamily: 'monospace',
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(5);
+  }
 
-    // Animate score counting effect (just a subtle pulse on score text)
+  private buildScoreDisplay(W: number, H: number, score: number) {
     const scoreDisplay = this.add
       .text(W / 2, H * 0.88, `Final Score: ${score}`, {
         fontSize: '14px', color: '#ffdd44', fontFamily: 'monospace',
