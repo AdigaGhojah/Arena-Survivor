@@ -29,25 +29,27 @@ export class GameScene extends Phaser.Scene {
     super({ key: 'GameScene' });
   }
 
-  create() {
+  create(data?: { characterKey?: string }) {
     const W = this.scale.width;
     const H = this.scale.height;
 
     this.cameras.main.setBackgroundColor(0x111118);
+    this.cameras.main.fadeIn(300, 0, 0, 0);
 
     this.gridGraphics = this.add.graphics().setDepth(0);
     this.drawGrid(W, H);
 
     this.gsm = new GameStateManager();
     this.upgradeSystem = new UpgradeSystem();
-    this.player = new Player(this, W / 2, H / 2);
+    this.player = new Player(this, W / 2, H / 2, data?.characterKey);
     this.enemyManager = new EnemyManager(this);
     this.magicBolt = new MagicBolt(this, this.player.stats);
     this.orbitingBlade = null;
     this.areaPulse = null;
     this.bouncingBolt = null;
     this.xpSystem = new XPSystem(this);
-    this.ui = new UIManager(this);
+    this.ui = new UIManager(this, this.player.stats);
+    this.syncWeapons();
 
     this.events.on(EVENTS.UPGRADE_CHOSEN, (upgradeId: string) => {
       this.upgradeSystem.applyChoice(upgradeId, this.player.stats);

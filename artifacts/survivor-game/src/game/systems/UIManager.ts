@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { PlayerStats } from '../types';
+import { CHARACTERS } from '../data/characters';
 
 export class UIManager {
   private scene: Phaser.Scene;
@@ -12,30 +13,59 @@ export class UIManager {
   private scoreText: Phaser.GameObjects.Text;
   private timerText: Phaser.GameObjects.Text;
   private xpLabel: Phaser.GameObjects.Text;
+  private portraitBg: Phaser.GameObjects.Arc;
+  private portraitSymbol: Phaser.GameObjects.Text;
+  private charNameText: Phaser.GameObjects.Text;
 
-  private readonly BAR_W = 200;
+  private readonly BAR_W = 180;
   private readonly BAR_H = 14;
   private readonly XP_W = 300;
   private readonly PAD = 12;
+  private readonly PORTRAIT_R = 18;
 
-  constructor(scene: Phaser.Scene) {
+  constructor(scene: Phaser.Scene, stats: PlayerStats) {
     this.scene = scene;
     const cam = scene.cameras.main;
     const W = cam.width;
+    const charDef = CHARACTERS[stats.characterKey] ?? CHARACTERS['warrior'];
 
-    // ——— HP bar ———
+    // ——— Character portrait (top-left circle) ———
+    const px = this.PAD + this.PORTRAIT_R;
+    const py = this.PAD + this.PORTRAIT_R;
+    this.portraitBg = scene.add
+      .circle(px, py, this.PORTRAIT_R, charDef.color)
+      .setScrollFactor(0)
+      .setDepth(100);
+    this.portraitSymbol = scene.add
+      .text(px, py, charDef.symbol, {
+        fontSize: '16px', color: '#ffffff', fontFamily: 'monospace', fontStyle: 'bold',
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(101);
+    this.charNameText = scene.add
+      .text(px, py + this.PORTRAIT_R + 4, charDef.name.toUpperCase(), {
+        fontSize: '8px', color: charDef.accentColor, fontFamily: 'monospace',
+      })
+      .setOrigin(0.5, 0)
+      .setScrollFactor(0)
+      .setDepth(101);
+
+    // ——— HP bar (to the right of portrait) ———
+    const barX = this.PAD + this.PORTRAIT_R * 2 + 8;
+    const barY = this.PAD;
     this.hpBarBg = scene.add
-      .rectangle(this.PAD, this.PAD, this.BAR_W, this.BAR_H, 0x440000)
+      .rectangle(barX, barY, this.BAR_W, this.BAR_H, 0x440000)
       .setOrigin(0, 0)
       .setScrollFactor(0)
       .setDepth(100);
     this.hpBar = scene.add
-      .rectangle(this.PAD, this.PAD, this.BAR_W, this.BAR_H, 0xff4444)
+      .rectangle(barX, barY, this.BAR_W, this.BAR_H, 0xff4444)
       .setOrigin(0, 0)
       .setScrollFactor(0)
       .setDepth(101);
     this.hpText = scene.add
-      .text(this.PAD + this.BAR_W / 2, this.PAD + this.BAR_H / 2, '', {
+      .text(barX + this.BAR_W / 2, barY + this.BAR_H / 2, '', {
         fontSize: '10px', color: '#ffffff', fontFamily: 'monospace',
       })
       .setOrigin(0.5, 0.5)
@@ -101,6 +131,9 @@ export class UIManager {
   }
 
   destroy() {
+    this.portraitBg.destroy();
+    this.portraitSymbol.destroy();
+    this.charNameText.destroy();
     this.hpBarBg.destroy();
     this.hpBar.destroy();
     this.hpText.destroy();

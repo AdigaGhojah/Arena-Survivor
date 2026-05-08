@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { PlayerStats } from '../types';
+import { CHARACTERS } from '../data/characters';
 
 export const DEFAULT_STATS: PlayerStats = {
   maxHp: 100,
@@ -16,6 +17,7 @@ export const DEFAULT_STATS: PlayerStats = {
   orbitingBlades: 0,
   areaPulse: false,
   bouncingBolt: false,
+  characterKey: 'warrior',
 };
 
 export class Player {
@@ -30,12 +32,17 @@ export class Player {
     right: Phaser.Input.Keyboard.Key;
   } | null = null;
   private regenTimer = 0;
+  private baseColor: number;
   public dead = false;
 
-  constructor(scene: Phaser.Scene, x: number, y: number) {
+  constructor(scene: Phaser.Scene, x: number, y: number, characterKey?: string) {
     this.scene = scene;
-    this.stats = { ...DEFAULT_STATS };
-    this.sprite = scene.add.rectangle(x, y, 24, 24, 0x44aaff).setDepth(10);
+    const charDef = characterKey && CHARACTERS[characterKey as keyof typeof CHARACTERS]
+      ? CHARACTERS[characterKey as keyof typeof CHARACTERS]
+      : null;
+    this.stats = charDef ? { ...charDef.stats } : { ...DEFAULT_STATS };
+    this.baseColor = charDef ? charDef.color : 0x44aaff;
+    this.sprite = scene.add.rectangle(x, y, 24, 24, this.baseColor).setDepth(10);
 
     if (scene.input.keyboard) {
       this.cursors = scene.input.keyboard.createCursorKeys();
@@ -95,7 +102,7 @@ export class Player {
       fillColor: 0xff4444,
       duration: 80,
       yoyo: true,
-      onComplete: () => { this.sprite.setFillStyle(0x44aaff); },
+      onComplete: () => { this.sprite.setFillStyle(this.baseColor); },
     });
     if (this.stats.hp <= 0) {
       this.dead = true;

@@ -95,6 +95,6 @@ export class GameOverScene extends Phaser.Scene {
   }
 
   private restartGame() {
-    this.scene.start('GameScene');
+    this.scene.start('StartScene');
   }
 }

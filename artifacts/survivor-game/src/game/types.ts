@@ -1,3 +1,5 @@
+export type CharacterKey = 'warrior' | 'mage' | 'rogue';
+
 export interface PlayerStats {
   maxHp: number;
   hp: number;
@@ -13,6 +15,7 @@ export interface PlayerStats {
   orbitingBlades: number;    // 0 = not unlocked, 1+ = blade count
   areaPulse: boolean;        // whether area pulse is unlocked
   bouncingBolt: boolean;     // whether bouncing bolt is unlocked
+  characterKey: CharacterKey;
 }
 
 export interface UpgradeDef {
