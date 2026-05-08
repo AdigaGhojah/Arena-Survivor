@@ -31,10 +31,11 @@ export class UpgradeSystem {
   /**
    * Generate `count` random eligible upgrade choices.
    * Stores them as the pending choices so `applyChoice` can look them up.
+   * Pass `stats` so weapon-gated upgrades only appear after their weapon is unlocked.
    */
-  generateChoices(count: number): UpgradeDef[] {
+  generateChoices(count: number, stats?: import('../types').PlayerStats): UpgradeDef[] {
     const excluded = this.exhaustedIds();
-    const choices = getRandomUpgrades(count, excluded);
+    const choices = getRandomUpgrades(count, excluded, stats);
     this.pendingChoices = choices;
     return choices;
   }

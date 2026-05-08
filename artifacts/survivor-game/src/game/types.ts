@@ -16,6 +16,18 @@ export interface PlayerStats {
   areaPulse: boolean;        // whether area pulse is unlocked
   bouncingBolt: boolean;     // whether bouncing bolt is unlocked
   characterKey: CharacterKey;
+  // Orbiting Blade upgrades
+  orbitDamageMultiplier: number;  // multiplier on blade damage
+  orbitRadius: number;            // radius multiplier
+  orbitSpeed: number;             // rotation speed multiplier
+  // Area Pulse upgrades
+  pulseRadius: number;            // max radius multiplier
+  pulseCooldownMultiplier: number; // cooldown reduction multiplier (lower = faster)
+  pulseDamageMultiplier: number;  // damage multiplier
+  // Bouncing Bolt upgrades
+  boltExtraBounces: number;       // additional bounces
+  boltBounceRange: number;        // bounce search range multiplier
+  boltDamageMultiplier: number;   // damage multiplier
 }
 
 export interface UpgradeDef {
@@ -24,6 +36,7 @@ export interface UpgradeDef {
   description: string;
   apply: (stats: PlayerStats) => void;
   maxLevel?: number;
+  requires?: (stats: PlayerStats) => boolean;
 }
 
 export interface WeaponConfig {

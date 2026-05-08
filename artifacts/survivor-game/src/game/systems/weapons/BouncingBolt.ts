@@ -5,7 +5,7 @@ import { WeaponSystem, type ProjectileHitResult } from './WeaponSystem';
 
 const BOLT_SPEED = 400;
 const MAX_LIFETIME = 3.0;
-const BOUNCE_RANGE = 240;
+const BASE_BOUNCE_RANGE = 240;
 const BASE_BOUNCES = 3;
 const FIRE_RATE_MULTIPLIER = 1.6;
 
@@ -74,9 +74,8 @@ export class BouncingBolt extends WeaponSystem {
         if (Math.sqrt(dx * dx + dy * dy) >= projR + 13) continue;
 
         const isCrit = Math.random() < this.stats.critChance;
-        const damage = isCrit
-          ? Math.round(this.stats.damage * 2)
-          : this.stats.damage;
+        const baseDmg = Math.round(this.stats.damage * this.stats.boltDamageMultiplier);
+        const damage = isCrit ? Math.round(baseDmg * 2) : baseDmg;
         p.hitEnemyIds.add(e.id);
         onHit({ enemyIndex: ei, damage, isCrit });
 
@@ -85,7 +84,8 @@ export class BouncingBolt extends WeaponSystem {
             p.sprite.x,
             p.sprite.y,
             enemyList,
-            p.hitEnemyIds
+            p.hitEnemyIds,
+            this.stats.boltBounceRange
           );
           if (next) {
             const bdx = next.sprite.x - p.sprite.x;
@@ -116,10 +116,11 @@ export class BouncingBolt extends WeaponSystem {
     x: number,
     y: number,
     enemies: Enemy[],
-    exclude: Set<number>
+    exclude: Set<number>,
+    rangeMultiplier = 1,
   ): Enemy | null {
     let best: Enemy | null = null;
-    let bestDist = BOUNCE_RANGE;
+    let bestDist = BASE_BOUNCE_RANGE * rangeMultiplier;
     for (const e of enemies) {
       if (exclude.has(e.id)) continue;
       const dx = e.sprite.x - x;
@@ -172,7 +173,7 @@ export class BouncingBolt extends WeaponSystem {
       trail,
       vx: (dx / len) * BOLT_SPEED,
       vy: (dy / len) * BOLT_SPEED,
-      bouncesLeft: BASE_BOUNCES,
+      bouncesLeft: BASE_BOUNCES + this.stats.boltExtraBounces,
       hitEnemyIds: new Set(),
       lifetime: 0,
     });

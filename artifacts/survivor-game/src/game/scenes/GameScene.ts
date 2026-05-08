@@ -170,7 +170,7 @@ export class GameScene extends Phaser.Scene {
 
   private triggerLevelUp() {
     this.gsm.setPaused(true);
-    const choices = this.upgradeSystem.generateChoices(3);
+    const choices = this.upgradeSystem.generateChoices(3, this.player.stats);
     this.scene.launch('LevelUpScene', {
       choices,
       level: this.gsm.state.level,

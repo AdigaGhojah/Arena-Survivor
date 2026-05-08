@@ -1,4 +1,4 @@
-import type { UpgradeDef } from '../types';
+import type { PlayerStats, UpgradeDef } from '../types';
 
 export const ALL_UPGRADES: UpgradeDef[] = [
   {
@@ -84,10 +84,95 @@ export const ALL_UPGRADES: UpgradeDef[] = [
     apply: (s) => { s.bouncingBolt = true; },
     maxLevel: 1,
   },
+
+  // ── Orbiting Blade upgrades ───────────────────────────────────────────────
+  {
+    id: 'sharpenedBlades',
+    label: 'Sharpened Blades',
+    description: 'Orbiting Blade deals +40% damage',
+    apply: (s) => { s.orbitDamageMultiplier = parseFloat((s.orbitDamageMultiplier * 1.4).toFixed(3)); },
+    requires: (s) => s.orbitingBlades > 0,
+  },
+  {
+    id: 'widerOrbit',
+    label: 'Wider Orbit',
+    description: 'Orbiting Blade radius +35%',
+    apply: (s) => { s.orbitRadius = parseFloat((s.orbitRadius * 1.35).toFixed(3)); },
+    maxLevel: 3,
+    requires: (s) => s.orbitingBlades > 0,
+  },
+  {
+    id: 'swiftBlades',
+    label: 'Swift Blades',
+    description: 'Orbiting Blade spins +40% faster',
+    apply: (s) => { s.orbitSpeed = parseFloat((s.orbitSpeed * 1.4).toFixed(3)); },
+    maxLevel: 3,
+    requires: (s) => s.orbitingBlades > 0,
+  },
+
+  // ── Area Pulse upgrades ───────────────────────────────────────────────────
+  {
+    id: 'biggerPulse',
+    label: 'Bigger Pulse',
+    description: 'Area Pulse radius +40%',
+    apply: (s) => { s.pulseRadius = parseFloat((s.pulseRadius * 1.4).toFixed(3)); },
+    maxLevel: 3,
+    requires: (s) => s.areaPulse,
+  },
+  {
+    id: 'fasterPulse',
+    label: 'Faster Pulse',
+    description: 'Area Pulse fires 30% more often',
+    apply: (s) => { s.pulseCooldownMultiplier = parseFloat((s.pulseCooldownMultiplier * 0.7).toFixed(3)); },
+    maxLevel: 3,
+    requires: (s) => s.areaPulse,
+  },
+  {
+    id: 'chainPulse',
+    label: 'Chain Pulse',
+    description: 'Area Pulse deals +50% damage',
+    apply: (s) => { s.pulseDamageMultiplier = parseFloat((s.pulseDamageMultiplier * 1.5).toFixed(3)); },
+    requires: (s) => s.areaPulse,
+  },
+
+  // ── Bouncing Bolt upgrades ────────────────────────────────────────────────
+  {
+    id: 'extraBounce',
+    label: 'Extra Bounce',
+    description: 'Bouncing Bolt gains +1 bounce',
+    apply: (s) => { s.boltExtraBounces += 1; },
+    maxLevel: 4,
+    requires: (s) => s.bouncingBolt,
+  },
+  {
+    id: 'chainLightning',
+    label: 'Chain Lightning',
+    description: 'Bouncing Bolt searches +50% further for targets',
+    apply: (s) => { s.boltBounceRange = parseFloat((s.boltBounceRange * 1.5).toFixed(3)); },
+    maxLevel: 3,
+    requires: (s) => s.bouncingBolt,
+  },
+  {
+    id: 'overcharge',
+    label: 'Overcharge',
+    description: 'Bouncing Bolt deals +50% damage',
+    apply: (s) => { s.boltDamageMultiplier = parseFloat((s.boltDamageMultiplier * 1.5).toFixed(3)); },
+    requires: (s) => s.bouncingBolt,
+  },
 ];
 
-export function getRandomUpgrades(count: number, excludeIds: Set<string> = new Set()): UpgradeDef[] {
-  const pool = ALL_UPGRADES.filter(u => !excludeIds.has(u.id));
+export function getRandomUpgrades(
+  count: number,
+  excludeIds: Set<string> = new Set(),
+  stats?: PlayerStats,
+): UpgradeDef[] {
+  const pool = ALL_UPGRADES.filter(u => {
+    if (excludeIds.has(u.id)) return false;
+    if (u.requires) {
+      if (!stats || !u.requires(stats)) return false;
+    }
+    return true;
+  });
   const shuffled = [...pool].sort(() => Math.random() - 0.5);
   return shuffled.slice(0, count);
 }

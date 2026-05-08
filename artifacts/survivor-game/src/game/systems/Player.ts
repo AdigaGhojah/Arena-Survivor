@@ -18,6 +18,15 @@ export const DEFAULT_STATS: PlayerStats = {
   areaPulse: false,
   bouncingBolt: false,
   characterKey: 'warrior',
+  orbitDamageMultiplier: 1,
+  orbitRadius: 1,
+  orbitSpeed: 1,
+  pulseRadius: 1,
+  pulseCooldownMultiplier: 1,
+  pulseDamageMultiplier: 1,
+  boltExtraBounces: 0,
+  boltBounceRange: 1,
+  boltDamageMultiplier: 1,
 };
 
 export class Player {

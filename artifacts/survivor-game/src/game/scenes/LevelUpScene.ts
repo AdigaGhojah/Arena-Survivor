@@ -142,6 +142,15 @@ export class LevelUpScene extends Phaser.Scene {
       orbitingBlade: '🌀',
       areaPulse: '💫',
       bouncingBolt: '🔗',
+      sharpenedBlades: '🗡️',
+      widerOrbit: '🌀',
+      swiftBlades: '💨',
+      biggerPulse: '🔵',
+      fasterPulse: '⏩',
+      chainPulse: '💥',
+      extraBounce: '↩️',
+      chainLightning: '⚡',
+      overcharge: '🔋',
     };
     return icons[id] ?? '⭐';
   }

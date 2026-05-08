@@ -4,7 +4,7 @@ import type { EnemyManager } from '../EnemyManager';
 import { WeaponSystem, type ProjectileHitResult } from './WeaponSystem';
 
 const BASE_INTERVAL = 3.0;
-const MAX_RADIUS = 170;
+const BASE_MAX_RADIUS = 170;
 const PULSE_DURATION = 0.45;
 
 interface PulseRing {
@@ -33,7 +33,7 @@ export class AreaPulse extends WeaponSystem {
     if (paused) return;
 
     const dt = delta / 1000;
-    const interval = BASE_INTERVAL / this.stats.attackSpeed;
+    const interval = (BASE_INTERVAL * this.stats.pulseCooldownMultiplier) / this.stats.attackSpeed;
     this.timer += dt;
 
     if (this.timer >= interval) {
@@ -47,7 +47,8 @@ export class AreaPulse extends WeaponSystem {
       const ring = this.rings[ri];
       ring.age += dt;
       const t = ring.age / PULSE_DURATION;
-      const r = MAX_RADIUS * t;
+      const maxR = BASE_MAX_RADIUS * this.stats.pulseRadius;
+      const r = maxR * t;
 
       ring.circle.setRadius(r);
       ring.circle.setAlpha(1 - t * 0.85);
@@ -61,9 +62,8 @@ export class AreaPulse extends WeaponSystem {
         if (dist <= r + 13) {
           ring.hitEnemyIds.add(e.id);
           const isCrit = Math.random() < this.stats.critChance;
-          const damage = isCrit
-            ? Math.round(this.stats.damage * 2)
-            : this.stats.damage;
+          const baseDmg = Math.round(this.stats.damage * this.stats.pulseDamageMultiplier);
+          const damage = isCrit ? Math.round(baseDmg * 2) : baseDmg;
           onHit({ enemyIndex: ei, damage, isCrit });
         }
       }
