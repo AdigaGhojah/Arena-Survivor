@@ -10,6 +10,9 @@ export interface PlayerStats {
   xpMagnetRange: number;
   critChance: number;        // 0–1
   regen: number;             // hp per second
+  orbitingBlades: number;    // 0 = not unlocked, 1+ = blade count
+  areaPulse: boolean;        // whether area pulse is unlocked
+  bouncingBolt: boolean;     // whether bouncing bolt is unlocked
 }
 
 export interface UpgradeDef {

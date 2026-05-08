@@ -63,6 +63,27 @@ export const ALL_UPGRADES: UpgradeDef[] = [
     description: '+15% critical hit chance',
     apply: (s) => { s.critChance = Math.min(1, parseFloat((s.critChance + 0.15).toFixed(2))); },
   },
+  {
+    id: 'orbitingBlade',
+    label: 'Orbiting Blade',
+    description: 'Gain a blade that orbits and slices nearby enemies',
+    apply: (s) => { s.orbitingBlades += 1; },
+    maxLevel: 3,
+  },
+  {
+    id: 'areaPulse',
+    label: 'Area Pulse',
+    description: 'Emit a damaging shockwave every few seconds',
+    apply: (s) => { s.areaPulse = true; },
+    maxLevel: 1,
+  },
+  {
+    id: 'bouncingBolt',
+    label: 'Bouncing Bolt',
+    description: 'Fire a bolt that chains between nearby enemies',
+    apply: (s) => { s.bouncingBolt = true; },
+    maxLevel: 1,
+  },
 ];
 
 export function getRandomUpgrades(count: number, excludeIds: Set<string> = new Set()): UpgradeDef[] {

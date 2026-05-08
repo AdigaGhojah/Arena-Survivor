@@ -136,6 +136,9 @@ export class LevelUpScene extends Phaser.Scene {
       regen: '💚',
       xpMagnet: '🧲',
       critChance: '🎯',
+      orbitingBlade: '🌀',
+      areaPulse: '💫',
+      bouncingBolt: '🔗',
     };
     return icons[id] ?? '⭐';
   }

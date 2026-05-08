@@ -2,6 +2,9 @@ import Phaser from 'phaser';
 import { Player } from '../systems/Player';
 import { EnemyManager } from '../systems/EnemyManager';
 import { MagicBolt } from '../systems/weapons/MagicBolt';
+import { OrbitingBlade } from '../systems/weapons/OrbitingBlade';
+import { AreaPulse } from '../systems/weapons/AreaPulse';
+import { BouncingBolt } from '../systems/weapons/BouncingBolt';
 import { XPSystem } from '../systems/XPSystem';
 import { UIManager } from '../systems/UIManager';
 import { GameStateManager } from '../systems/GameStateManager';
@@ -11,7 +14,10 @@ import { EVENTS } from '../types';
 export class GameScene extends Phaser.Scene {
   private player!: Player;
   private enemyManager!: EnemyManager;
-  private weapon!: MagicBolt;
+  private magicBolt!: MagicBolt;
+  private orbitingBlade!: OrbitingBlade | null;
+  private areaPulse!: AreaPulse | null;
+  private bouncingBolt!: BouncingBolt | null;
   private xpSystem!: XPSystem;
   private ui!: UIManager;
   private gsm!: GameStateManager;
@@ -36,16 +42,35 @@ export class GameScene extends Phaser.Scene {
     this.upgradeSystem = new UpgradeSystem();
     this.player = new Player(this, W / 2, H / 2);
     this.enemyManager = new EnemyManager(this);
-    this.weapon = new MagicBolt(this, this.player.stats);
+    this.magicBolt = new MagicBolt(this, this.player.stats);
+    this.orbitingBlade = null;
+    this.areaPulse = null;
+    this.bouncingBolt = null;
     this.xpSystem = new XPSystem(this);
     this.ui = new UIManager(this);
 
-    // Upgrade choice is sent back from LevelUpScene via GameScene's event bus
     this.events.on(EVENTS.UPGRADE_CHOSEN, (upgradeId: string) => {
       this.upgradeSystem.applyChoice(upgradeId, this.player.stats);
+      this.syncWeapons();
       this.gsm.setPaused(false);
       this.scene.stop('LevelUpScene');
     });
+  }
+
+  private syncWeapons() {
+    const stats = this.player.stats;
+
+    if (stats.orbitingBlades > 0 && !this.orbitingBlade) {
+      this.orbitingBlade = new OrbitingBlade(this, stats);
+    }
+
+    if (stats.areaPulse && !this.areaPulse) {
+      this.areaPulse = new AreaPulse(this, stats);
+    }
+
+    if (stats.bouncingBolt && !this.bouncingBolt) {
+      this.bouncingBolt = new BouncingBolt(this, stats);
+    }
   }
 
   private drawGrid(W: number, H: number) {
@@ -73,29 +98,28 @@ export class GameScene extends Phaser.Scene {
     this.enemyManager.update(delta, this.player.x, this.player.y, paused);
 
     if (!paused) {
-      this.weapon.update(
-        delta,
-        this.player.x,
-        this.player.y,
-        this.enemyManager,
-        paused,
-        ({ enemyIndex, damage, isCrit }) => {
-          const result = this.enemyManager.hitEnemy(enemyIndex, damage);
-          if (result.died) {
-            this.gsm.addScore(isCrit ? 20 : 10);
-            this.xpSystem.spawnGem(result.x, result.y, result.xp);
-            this.spawnDamageNumber(result.x, result.y, damage, isCrit);
-          } else {
-            const e = this.enemyManager.all[enemyIndex];
-            this.spawnDamageNumber(
-              e?.sprite.x ?? result.x,
-              e?.sprite.y ?? result.y,
-              damage,
-              isCrit
-            );
-          }
+      const onHit = ({ enemyIndex, damage, isCrit }: { enemyIndex: number; damage: number; isCrit: boolean }) => {
+        if (enemyIndex < 0 || enemyIndex >= this.enemyManager.all.length) return;
+        const result = this.enemyManager.hitEnemy(enemyIndex, damage);
+        if (result.died) {
+          this.gsm.addScore(isCrit ? 20 : 10);
+          this.xpSystem.spawnGem(result.x, result.y, result.xp);
+          this.spawnDamageNumber(result.x, result.y, damage, isCrit);
+        } else {
+          const e = this.enemyManager.all[enemyIndex];
+          this.spawnDamageNumber(
+            e?.sprite.x ?? result.x,
+            e?.sprite.y ?? result.y,
+            damage,
+            isCrit
+          );
         }
-      );
+      };
+
+      this.magicBolt.update(delta, this.player.x, this.player.y, this.enemyManager, paused, onHit);
+      this.orbitingBlade?.update(delta, this.player.x, this.player.y, this.enemyManager, paused, onHit);
+      this.areaPulse?.update(delta, this.player.x, this.player.y, this.enemyManager, paused, onHit);
+      this.bouncingBolt?.update(delta, this.player.x, this.player.y, this.enemyManager, paused, onHit);
 
       const xpGained = this.xpSystem.update(
         delta,
@@ -146,7 +170,10 @@ export class GameScene extends Phaser.Scene {
     this.gsm.setGameOver();
     this.upgradeSystem.clearPending();
     this.enemyManager.destroyAll();
-    this.weapon.destroy();
+    this.magicBolt.destroy();
+    this.orbitingBlade?.destroy();
+    this.areaPulse?.destroy();
+    this.bouncingBolt?.destroy();
     this.xpSystem.destroyAll();
     this.ui.destroy();
     this.scene.start('GameOverScene', {

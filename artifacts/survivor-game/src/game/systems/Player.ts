@@ -13,6 +13,9 @@ export const DEFAULT_STATS: PlayerStats = {
   xpMagnetRange: 80,
   critChance: 0.05,
   regen: 0,
+  orbitingBlades: 0,
+  areaPulse: false,
+  bouncingBolt: false,
 };
 
 export class Player {
