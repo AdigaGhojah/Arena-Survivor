@@ -43,9 +43,12 @@ export class UIManager {
   private weaponLabels: Phaser.GameObjects.Text[] = [];
   private weaponUpgradeBadges: Phaser.GameObjects.Text[] = [];
 
-  private musicBtn: Phaser.GameObjects.Text;
-  private musicBtnBg: Phaser.GameObjects.Rectangle;
+  private sfxBtn: Phaser.GameObjects.Text;
+  private sfxBtnBg: Phaser.GameObjects.Rectangle;
+  private musBtn: Phaser.GameObjects.Text;
+  private musBtnBg: Phaser.GameObjects.Rectangle;
   private _onMKey: (() => void) | null = null;
+  private _onNKey: (() => void) | null = null;
 
   private readonly BAR_W = 180;
   private readonly BAR_H = 14;
@@ -144,34 +147,58 @@ export class UIManager {
       .setScrollFactor(0)
       .setDepth(100);
 
-    // ——— Mute toggle (top-right, below timer) ———
-    const btnW = 52;
-    const btnH = 20;
+    // ——— SFX + Music toggles (top-right, below timer) ———
+    const btnW = 56;
+    const btnH = 18;
     const btnX = W - this.PAD - btnW / 2;
-    const btnY = this.PAD + 68;
-    this.musicBtnBg = scene.add
-      .rectangle(btnX, btnY, btnW, btnH, 0x1a1a30)
+    const sfxY = this.PAD + 68;
+    const musY = sfxY + btnH + 6;
+
+    // SFX toggle
+    this.sfxBtnBg = scene.add
+      .rectangle(btnX, sfxY, btnW, btnH, 0x1a1a30)
       .setStrokeStyle(1, 0x4444aa)
       .setInteractive({ useHandCursor: true })
       .setScrollFactor(0)
       .setDepth(100);
-    this.musicBtn = scene.add
-      .text(btnX, btnY, '🔊 ON', {
+    this.sfxBtn = scene.add
+      .text(btnX, sfxY, '🔊 SFX', {
         fontSize: '10px', color: '#8888ff', fontFamily: 'monospace',
       })
       .setOrigin(0.5, 0.5)
       .setScrollFactor(0)
       .setDepth(101);
 
-    this.musicBtnBg.on('pointerdown', () => this._toggleMute());
-    this.musicBtnBg.on('pointerover', () => this.musicBtnBg.setFillStyle(0x2a2a50));
-    this.musicBtnBg.on('pointerout',  () => this.musicBtnBg.setFillStyle(0x1a1a30));
+    this.sfxBtnBg.on('pointerdown', () => this._toggleSfx());
+    this.sfxBtnBg.on('pointerover', () => this.sfxBtnBg.setFillStyle(0x2a2a50));
+    this.sfxBtnBg.on('pointerout',  () => this.sfxBtnBg.setFillStyle(0x1a1a30));
 
-    // M key shortcut — stored so we can remove it in destroy()
-    this._onMKey = () => this._toggleMute();
+    // Music toggle
+    this.musBtnBg = scene.add
+      .rectangle(btnX, musY, btnW, btnH, 0x1a1a30)
+      .setStrokeStyle(1, 0x4444aa)
+      .setInteractive({ useHandCursor: true })
+      .setScrollFactor(0)
+      .setDepth(100);
+    this.musBtn = scene.add
+      .text(btnX, musY, '🎵 MUS', {
+        fontSize: '10px', color: '#8888ff', fontFamily: 'monospace',
+      })
+      .setOrigin(0.5, 0.5)
+      .setScrollFactor(0)
+      .setDepth(101);
+
+    this.musBtnBg.on('pointerdown', () => this._toggleMusic());
+    this.musBtnBg.on('pointerover', () => this.musBtnBg.setFillStyle(0x2a2a50));
+    this.musBtnBg.on('pointerout',  () => this.musBtnBg.setFillStyle(0x1a1a30));
+
+    // N key → toggle SFX, M key → toggle music
+    this._onNKey = () => this._toggleSfx();
+    this._onMKey = () => this._toggleMusic();
+    scene.input.keyboard?.on('keydown-N', this._onNKey);
     scene.input.keyboard?.on('keydown-M', this._onMKey);
 
-    this._refreshMuteBtn();
+    this._refreshAudioBtns();
 
     // ——— Weapon bar (bottom-left, above XP bar) ———
     const slotBaseX = this.PAD;
@@ -237,16 +264,26 @@ export class UIManager {
 
   }
 
-  private _toggleMute() {
+  private _toggleSfx() {
     SoundManager.instance.muted = !SoundManager.instance.muted;
-    this._refreshMuteBtn();
+    this._refreshAudioBtns();
   }
 
-  private _refreshMuteBtn() {
-    const muted = SoundManager.instance.muted;
-    this.musicBtn.setText(muted ? '🔇 OFF' : '🔊 ON');
-    this.musicBtn.setStyle({ color: muted ? '#555577' : '#8888ff' });
-    this.musicBtnBg.setStrokeStyle(1, muted ? 0x333355 : 0x4444aa);
+  private _toggleMusic() {
+    SoundManager.instance.musicMuted = !SoundManager.instance.musicMuted;
+    this._refreshAudioBtns();
+  }
+
+  private _refreshAudioBtns() {
+    const sfxMuted = SoundManager.instance.muted;
+    this.sfxBtn.setText(sfxMuted ? '🔇 SFX' : '🔊 SFX');
+    this.sfxBtn.setStyle({ color: sfxMuted ? '#555577' : '#8888ff' });
+    this.sfxBtnBg.setStrokeStyle(1, sfxMuted ? 0x333355 : 0x4444aa);
+
+    const musMuted = SoundManager.instance.musicMuted;
+    this.musBtn.setText(musMuted ? '🔇 MUS' : '🎵 MUS');
+    this.musBtn.setStyle({ color: musMuted ? '#555577' : '#8888ff' });
+    this.musBtnBg.setStrokeStyle(1, musMuted ? 0x333355 : 0x4444aa);
   }
 
   update(stats: PlayerStats, level: number, score: number, elapsed: number, xp: number, xpToNext: number, getUpgradeCount?: (id: string) => number) {
@@ -294,11 +331,15 @@ export class UIManager {
   }
 
   destroy() {
-    // Remove the keyboard listener before destroying so repeated runs
+    // Remove keyboard listeners before destroying so repeated runs
     // don't accumulate stale handlers on the scene's keyboard plugin.
     if (this._onMKey) {
       this.scene.input.keyboard?.off('keydown-M', this._onMKey);
       this._onMKey = null;
+    }
+    if (this._onNKey) {
+      this.scene.input.keyboard?.off('keydown-N', this._onNKey);
+      this._onNKey = null;
     }
 
     this.portraitBg.destroy();
@@ -313,8 +354,10 @@ export class UIManager {
     this.levelText.destroy();
     this.scoreText.destroy();
     this.timerText.destroy();
-    this.musicBtnBg.destroy();
-    this.musicBtn.destroy();
+    this.sfxBtnBg.destroy();
+    this.sfxBtn.destroy();
+    this.musBtnBg.destroy();
+    this.musBtn.destroy();
 
     this.weaponSlotBorders.forEach(o => o.destroy());
     this.weaponSlotBgs.forEach(o => o.destroy());
