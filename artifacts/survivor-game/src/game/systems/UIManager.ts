@@ -47,6 +47,8 @@ export class UIManager {
   private sfxBtnBg: Phaser.GameObjects.Rectangle;
   private musBtn: Phaser.GameObjects.Text;
   private musBtnBg: Phaser.GameObjects.Rectangle;
+  private pauseBtn: Phaser.GameObjects.Text;
+  private pauseBtnBg: Phaser.GameObjects.Rectangle;
   private _onMKey: (() => void) | null = null;
   private _onNKey: (() => void) | null = null;
 
@@ -56,7 +58,7 @@ export class UIManager {
   private readonly PAD = 12;
   private readonly PORTRAIT_R = 18;
 
-  constructor(scene: Phaser.Scene, stats: PlayerStats) {
+  constructor(scene: Phaser.Scene, stats: PlayerStats, onPause?: () => void) {
     this.scene = scene;
     const cam = scene.cameras.main;
     const W = cam.width;
@@ -191,6 +193,28 @@ export class UIManager {
     this.musBtnBg.on('pointerdown', () => this._toggleMusic());
     this.musBtnBg.on('pointerover', () => this.musBtnBg.setFillStyle(0x2a2a50));
     this.musBtnBg.on('pointerout',  () => this.musBtnBg.setFillStyle(0x1a1a30));
+
+    // Pause button
+    const pauseY = musY + btnH + 8;
+    this.pauseBtnBg = scene.add
+      .rectangle(btnX, pauseY, btnW, btnH, 0x1a1a30)
+      .setStrokeStyle(1, 0x5555aa)
+      .setInteractive({ useHandCursor: true })
+      .setScrollFactor(0)
+      .setDepth(100);
+    this.pauseBtn = scene.add
+      .text(btnX, pauseY, '⏸ [ESC]', {
+        fontSize: '10px', color: '#aaaacc', fontFamily: 'monospace',
+      })
+      .setOrigin(0.5, 0.5)
+      .setScrollFactor(0)
+      .setDepth(101);
+
+    if (onPause) {
+      this.pauseBtnBg.on('pointerdown', onPause);
+    }
+    this.pauseBtnBg.on('pointerover', () => this.pauseBtnBg.setFillStyle(0x2a2a50));
+    this.pauseBtnBg.on('pointerout',  () => this.pauseBtnBg.setFillStyle(0x1a1a30));
 
     // N key → toggle SFX, M key → toggle music
     this._onNKey = () => this._toggleSfx();
@@ -358,6 +382,8 @@ export class UIManager {
     this.sfxBtn.destroy();
     this.musBtnBg.destroy();
     this.musBtn.destroy();
+    this.pauseBtnBg.destroy();
+    this.pauseBtn.destroy();
 
     this.weaponSlotBorders.forEach(o => o.destroy());
     this.weaponSlotBgs.forEach(o => o.destroy());

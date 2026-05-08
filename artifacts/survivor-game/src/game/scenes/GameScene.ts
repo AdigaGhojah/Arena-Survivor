@@ -11,6 +11,7 @@ import { GameStateManager } from '../systems/GameStateManager';
 import { UpgradeSystem } from '../systems/UpgradeSystem';
 import { SoundManager } from '../systems/SoundManager';
 import { EVENTS } from '../types';
+import { PAUSE_EVENTS } from './PauseScene';
 
 export class GameScene extends Phaser.Scene {
   private player!: Player;
@@ -25,6 +26,7 @@ export class GameScene extends Phaser.Scene {
   private upgradeSystem!: UpgradeSystem;
 
   private gridGraphics!: Phaser.GameObjects.Graphics;
+  private escKey: Phaser.Input.Keyboard.Key | null = null;
 
   constructor() {
     super({ key: 'GameScene' });
@@ -50,7 +52,11 @@ export class GameScene extends Phaser.Scene {
     this.areaPulse = null;
     this.bouncingBolt = null;
     this.xpSystem = new XPSystem(this);
-    this.ui = new UIManager(this, this.player.stats);
+    this.ui = new UIManager(this, this.player.stats, () => {
+      if (!this.gsm.state.gameOver && !this.gsm.state.paused) {
+        this._openPause();
+      }
+    });
     this.syncWeapons();
 
     // Start background music — fades in over 2 s
@@ -64,6 +70,31 @@ export class GameScene extends Phaser.Scene {
       // Resume music after the upgrade card is dismissed
       SoundManager.instance.resumeMusic();
     });
+
+    // ESC → open pause overlay (only when actively playing)
+    this.escKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.ESC) ?? null;
+    this.escKey?.on('down', () => {
+      if (this.gsm.state.gameOver) return;
+      if (this.gsm.state.paused) return;      // level-up screen is open — ignore
+      this._openPause();
+    });
+
+    // Resume event from PauseScene
+    this.events.on(PAUSE_EVENTS.RESUME, () => {
+      this._closePause();
+    });
+  }
+
+  private _openPause() {
+    this.gsm.setPaused(true);
+    SoundManager.instance.pauseMusic();
+    this.scene.launch('PauseScene', { gameScene: this });
+  }
+
+  private _closePause() {
+    this.gsm.setPaused(false);
+    SoundManager.instance.resumeMusic();
+    this.scene.stop('PauseScene');
   }
 
   private syncWeapons() {
