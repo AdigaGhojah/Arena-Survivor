@@ -5,9 +5,8 @@ import { MagicBolt } from '../systems/weapons/MagicBolt';
 import { XPSystem } from '../systems/XPSystem';
 import { UIManager } from '../systems/UIManager';
 import { GameStateManager } from '../systems/GameStateManager';
-import { getRandomUpgrades, ALL_UPGRADES } from '../data/upgrades';
+import { UpgradeSystem } from '../systems/UpgradeSystem';
 import { EVENTS } from '../types';
-import type { UpgradeDef } from '../types';
 
 export class GameScene extends Phaser.Scene {
   private player!: Player;
@@ -16,11 +15,8 @@ export class GameScene extends Phaser.Scene {
   private xpSystem!: XPSystem;
   private ui!: UIManager;
   private gsm!: GameStateManager;
+  private upgradeSystem!: UpgradeSystem;
 
-  // Tracks the upgrade choices currently on offer — set before launching LevelUpScene
-  private pendingUpgradeChoices: UpgradeDef[] = [];
-
-  // Arena tile grid
   private gridGraphics!: Phaser.GameObjects.Graphics;
 
   constructor() {
@@ -31,30 +27,22 @@ export class GameScene extends Phaser.Scene {
     const W = this.scale.width;
     const H = this.scale.height;
 
-    // Dark background
     this.cameras.main.setBackgroundColor(0x111118);
 
-    // Draw subtle grid
     this.gridGraphics = this.add.graphics().setDepth(0);
     this.drawGrid(W, H);
 
-    // Systems
     this.gsm = new GameStateManager();
+    this.upgradeSystem = new UpgradeSystem();
     this.player = new Player(this, W / 2, H / 2);
     this.enemyManager = new EnemyManager(this);
     this.weapon = new MagicBolt(this, this.player.stats);
     this.xpSystem = new XPSystem(this);
     this.ui = new UIManager(this);
 
-    // Listen for upgrade choice coming back from LevelUpScene
+    // Upgrade choice is sent back from LevelUpScene via GameScene's event bus
     this.events.on(EVENTS.UPGRADE_CHOSEN, (upgradeId: string) => {
-      // Use the actual offered choices, not a fresh random draw
-      const def = this.pendingUpgradeChoices.find(u => u.id === upgradeId);
-      if (def) {
-        def.apply(this.player.stats);
-        this.gsm.recordUpgrade(upgradeId);
-      }
-      this.pendingUpgradeChoices = [];
+      this.upgradeSystem.applyChoice(upgradeId, this.player.stats);
       this.gsm.setPaused(false);
       this.scene.stop('LevelUpScene');
     });
@@ -81,12 +69,10 @@ export class GameScene extends Phaser.Scene {
     if (gameOver) return;
 
     this.gsm.update(delta);
-
     this.player.update(delta, paused);
     this.enemyManager.update(delta, this.player.x, this.player.y, paused);
 
     if (!paused) {
-      // Weapon fires & checks hits
       this.weapon.update(
         delta,
         this.player.x,
@@ -100,9 +86,10 @@ export class GameScene extends Phaser.Scene {
             this.xpSystem.spawnGem(result.x, result.y, result.xp);
             this.spawnDamageNumber(result.x, result.y, damage, isCrit);
           } else {
+            const e = this.enemyManager.all[enemyIndex];
             this.spawnDamageNumber(
-              this.enemyManager.all[enemyIndex]?.sprite.x ?? result.x,
-              this.enemyManager.all[enemyIndex]?.sprite.y ?? result.y,
+              e?.sprite.x ?? result.x,
+              e?.sprite.y ?? result.y,
               damage,
               isCrit
             );
@@ -110,7 +97,6 @@ export class GameScene extends Phaser.Scene {
         }
       );
 
-      // XP collection
       const xpGained = this.xpSystem.update(
         delta,
         this.player.x,
@@ -118,11 +104,8 @@ export class GameScene extends Phaser.Scene {
         this.player.stats.xpMagnetRange,
         paused
       );
-      if (xpGained > 0) {
-        const leveledUp = this.gsm.addXP(xpGained);
-        if (leveledUp) {
-          this.triggerLevelUp();
-        }
+      if (xpGained > 0 && this.gsm.addXP(xpGained)) {
+        this.triggerLevelUp();
       }
 
       // Enemy contact damage
@@ -131,8 +114,7 @@ export class GameScene extends Phaser.Scene {
         const dy = this.player.y - e.sprite.y;
         const dist = Math.sqrt(dx * dx + dy * dy);
         if (dist < 22) {
-          const dead = this.player.takeDamage(e.data.damage * (delta / 1000));
-          if (dead) {
+          if (this.player.takeDamage(e.data.damage * (delta / 1000))) {
             this.handleGameOver();
             return;
           }
@@ -140,7 +122,6 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Update HUD
     this.ui.update(
       this.player.stats,
       this.gsm.state.level,
@@ -153,15 +134,7 @@ export class GameScene extends Phaser.Scene {
 
   private triggerLevelUp() {
     this.gsm.setPaused(true);
-    // Exclude upgrades at maxLevel, then pick 3 random valid ones
-    const excludeIds = new Set<string>(
-      ALL_UPGRADES
-        .filter(u => u.maxLevel !== undefined && this.gsm.getUpgradeCount(u.id) >= u.maxLevel)
-        .map(u => u.id)
-    );
-    const choices = getRandomUpgrades(3, excludeIds);
-    // Store the choices so the UPGRADE_CHOSEN handler can look them up correctly
-    this.pendingUpgradeChoices = choices;
+    const choices = this.upgradeSystem.generateChoices(3);
     this.scene.launch('LevelUpScene', {
       choices,
       level: this.gsm.state.level,
@@ -171,6 +144,7 @@ export class GameScene extends Phaser.Scene {
 
   private handleGameOver() {
     this.gsm.setGameOver();
+    this.upgradeSystem.clearPending();
     this.enemyManager.destroyAll();
     this.weapon.destroy();
     this.xpSystem.destroyAll();
@@ -183,11 +157,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnDamageNumber(x: number, y: number, damage: number, isCrit: boolean) {
-    const color = isCrit ? '#ffff44' : '#ffffff';
-    const size = isCrit ? '14px' : '11px';
-    const txt = this.add.text(x, y - 10, isCrit ? `${damage}!` : `${damage}`, {
-      fontSize: size, color, fontFamily: 'monospace', fontStyle: isCrit ? 'bold' : 'normal',
-    }).setDepth(20).setOrigin(0.5, 1);
+    const txt = this.add.text(
+      x, y - 10,
+      isCrit ? `${damage}!` : `${damage}`,
+      {
+        fontSize: isCrit ? '14px' : '11px',
+        color: isCrit ? '#ffff44' : '#ffffff',
+        fontFamily: 'monospace',
+        fontStyle: isCrit ? 'bold' : 'normal',
+      }
+    ).setDepth(20).setOrigin(0.5, 1);
 
     this.tweens.add({
       targets: txt,
