@@ -89,7 +89,7 @@ export class StartScene extends Phaser.Scene {
 
   private buildCharacterCards(W: number, H: number) {
     const cardW = Math.min(160, (W - 80) / 3 - 16);
-    const cardH = 220;
+    const cardH = 240;
     const spacing = cardW + 20;
     const totalW = spacing * 3 - 20;
     const startX = W / 2 - totalW / 2;
@@ -133,6 +133,18 @@ export class StartScene extends Phaser.Scene {
           fontSize: '10px', color: '#ffffff', fontFamily: 'monospace',
         }).setOrigin(1, 0.5).setDepth(5);
       });
+
+      const dividerY = cardY - cardH / 2 + 208;
+      const divG = this.add.graphics().setDepth(5);
+      divG.lineStyle(1, def.color, 0.3);
+      divG.moveTo(cx - cardW / 2 + 10, dividerY);
+      divG.lineTo(cx + cardW / 2 - 10, dividerY);
+      divG.strokePath();
+
+      const specialtyY = cardY - cardH / 2 + 222;
+      this.add.text(cx, specialtyY, `✦ ${def.specialty}`, {
+        fontSize: '10px', color: def.accentColor, fontFamily: 'monospace', fontStyle: 'bold',
+      }).setOrigin(0.5, 0.5).setDepth(5);
 
       bg.on('pointerdown', () => this.selectCharacter(key));
       bg.on('pointerover', () => {

@@ -8,6 +8,7 @@ export interface CharacterDef {
   color: number;
   accentColor: string;
   symbol: string;
+  specialty: string;
   stats: PlayerStats;
   statSummary: Array<{ label: string; value: string }>;
 }
@@ -21,6 +22,7 @@ export const CHARACTERS: Record<CharacterKey, CharacterDef> = {
     color: 0xe05c2a,
     accentColor: '#e05c2a',
     symbol: 'W',
+    specialty: 'Regeneration',
     stats: {
       maxHp: 150,
       hp: 150,
@@ -62,6 +64,7 @@ export const CHARACTERS: Record<CharacterKey, CharacterDef> = {
     color: 0x7744ee,
     accentColor: '#7744ee',
     symbol: 'M',
+    specialty: 'Piercing Bolts',
     stats: {
       maxHp: 70,
       hp: 70,
@@ -103,6 +106,7 @@ export const CHARACTERS: Record<CharacterKey, CharacterDef> = {
     color: 0x33cc88,
     accentColor: '#33cc88',
     symbol: 'R',
+    specialty: 'High Crit Rate',
     stats: {
       maxHp: 100,
       hp: 100,
