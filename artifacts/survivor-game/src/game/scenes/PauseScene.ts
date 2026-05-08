@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { SoundManager } from '../systems/SoundManager';
+import type { UpgradeHistoryEntry } from '../systems/UpgradeSystem';
 
 export const PAUSE_EVENTS = {
   RESUME: 'pause_resume',
@@ -15,8 +16,8 @@ export class PauseScene extends Phaser.Scene {
     super({ key: 'PauseScene' });
   }
 
-  create(data: { gameScene: Phaser.Scene }) {
-    const { gameScene } = data;
+  create(data: { gameScene: Phaser.Scene; upgradeHistory?: UpgradeHistoryEntry[] }) {
+    const { gameScene, upgradeHistory = [] } = data;
     const W = this.scale.width;
     const H = this.scale.height;
 
@@ -26,21 +27,22 @@ export class PauseScene extends Phaser.Scene {
       .setDepth(0)
       .setInteractive();
 
-    // Panel background
-    const panelW = 320;
-    const panelH = 320;
+    // Panel layout — taller panel to accommodate upgrade list
+    const panelW = 340;
+    const panelH = 420;
     const panelX = W / 2;
     const panelY = H / 2;
+    const panelTop = panelY - panelH / 2;
 
     this.add
       .rectangle(panelX, panelY, panelW, panelH, 0x0d0d1a)
       .setStrokeStyle(2, 0x4444aa)
       .setDepth(1);
 
-    // Title
+    // ── Title ────────────────────────────────────────────────────────────────
     this.add
-      .text(panelX, panelY - panelH / 2 + 32, 'PAUSED', {
-        fontSize: '28px',
+      .text(panelX, panelTop + 28, 'PAUSED', {
+        fontSize: '26px',
         color: '#ffffff',
         fontFamily: 'monospace',
         fontStyle: 'bold',
@@ -48,14 +50,81 @@ export class PauseScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(2);
 
-    // Divider
     this.add
-      .rectangle(panelX, panelY - panelH / 2 + 58, panelW - 32, 1, 0x333366)
+      .rectangle(panelX, panelTop + 54, panelW - 32, 1, 0x333366)
+      .setDepth(2);
+
+    // ── Upgrades section ─────────────────────────────────────────────────────
+    this.add
+      .text(panelX - (panelW / 2 - 16), panelTop + 66, 'UPGRADES TAKEN', {
+        fontSize: '9px',
+        color: '#5555aa',
+        fontFamily: 'monospace',
+        fontStyle: 'bold',
+      })
+      .setOrigin(0, 0)
+      .setDepth(2);
+
+    const maxVisible = 8;
+    const upgradesToShow = upgradeHistory.slice(0, maxVisible);
+    const hasMore = upgradeHistory.length > maxVisible;
+
+    if (upgradesToShow.length === 0) {
+      this.add
+        .text(panelX, panelTop + 92, 'No upgrades yet.', {
+          fontSize: '11px',
+          color: '#444466',
+          fontFamily: 'monospace',
+          fontStyle: 'italic',
+        })
+        .setOrigin(0.5, 0)
+        .setDepth(2);
+    } else {
+      const colW = (panelW - 32) / 2;
+      const col0X = panelX - (panelW / 2 - 16);
+      const col1X = col0X + colW;
+      const rowH = 16;
+      const startY = panelTop + 84;
+
+      upgradesToShow.forEach((entry, i) => {
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const tx = col === 0 ? col0X : col1X;
+        const ty = startY + row * rowH;
+        const label = entry.count > 1 ? `${entry.label} ×${entry.count}` : entry.label;
+        this.add
+          .text(tx, ty, label, {
+            fontSize: '10px',
+            color: '#aaaadd',
+            fontFamily: 'monospace',
+          })
+          .setOrigin(0, 0)
+          .setDepth(2);
+      });
+
+      if (hasMore) {
+        const extraRows = Math.ceil(maxVisible / 2);
+        this.add
+          .text(panelX, startY + extraRows * rowH, `+${upgradeHistory.length - maxVisible} more…`, {
+            fontSize: '9px',
+            color: '#555577',
+            fontFamily: 'monospace',
+            fontStyle: 'italic',
+          })
+          .setOrigin(0.5, 0)
+          .setDepth(2);
+      }
+    }
+
+    // Divider above audio
+    const audioDivY = panelTop + 158;
+    this.add
+      .rectangle(panelX, audioDivY, panelW - 32, 1, 0x222244)
       .setDepth(2);
 
     // ── Audio section label ──────────────────────────────────────────────────
     this.add
-      .text(panelX, panelY - 72, 'AUDIO', {
+      .text(panelX, audioDivY + 14, 'AUDIO', {
         fontSize: '11px',
         color: '#666688',
         fontFamily: 'monospace',
@@ -67,32 +136,32 @@ export class PauseScene extends Phaser.Scene {
     // ── SFX toggle ───────────────────────────────────────────────────────────
     const sfxBtn = this._makeToggleBtn(
       panelX,
-      panelY - 44,
+      audioDivY + 44,
       () => SoundManager.instance.muted,
       () => {
         SoundManager.instance.muted = !SoundManager.instance.muted;
       },
       (muted) => (muted ? '🔇  Sound Effects: OFF' : '🔊  Sound Effects: ON'),
-      240,
-      32
+      260,
+      30
     );
 
     // ── Music toggle ─────────────────────────────────────────────────────────
     const musBtn = this._makeToggleBtn(
       panelX,
-      panelY,
+      audioDivY + 82,
       () => SoundManager.instance.musicMuted,
       () => {
         SoundManager.instance.musicMuted = !SoundManager.instance.musicMuted;
       },
       (muted) => (muted ? '🔇  Music: OFF' : '🎵  Music: ON'),
-      240,
-      32
+      260,
+      30
     );
 
     // Keyboard hints
     this.add
-      .text(panelX, panelY + 52, 'N = toggle SFX   M = toggle music', {
+      .text(panelX, audioDivY + 112, 'N = toggle SFX   M = toggle music', {
         fontSize: '10px',
         color: '#444466',
         fontFamily: 'monospace',
@@ -101,11 +170,10 @@ export class PauseScene extends Phaser.Scene {
       .setDepth(2);
 
     // ── Resume button ────────────────────────────────────────────────────────
-    const resumeBtnH = 40;
-    const resumeY = panelY + panelH / 2 - 36;
+    const resumeY = panelTop + panelH - 36;
 
     const resumeBg = this.add
-      .rectangle(panelX, resumeY, 200, resumeBtnH, 0x22224a)
+      .rectangle(panelX, resumeY, 200, 38, 0x22224a)
       .setStrokeStyle(2, 0x6666cc)
       .setDepth(2)
       .setInteractive({ useHandCursor: true });

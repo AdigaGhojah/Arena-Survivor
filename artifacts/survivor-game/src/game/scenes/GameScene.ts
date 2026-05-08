@@ -65,6 +65,7 @@ export class GameScene extends Phaser.Scene {
     this.events.on(EVENTS.UPGRADE_CHOSEN, (upgradeId: string) => {
       this.upgradeSystem.applyChoice(upgradeId, this.player.stats);
       this.syncWeapons();
+      this.ui.updateHistory(this.upgradeSystem.getHistory());
       this.gsm.setPaused(false);
       this.scene.stop('LevelUpScene');
       // Resume music after the upgrade card is dismissed
@@ -88,7 +89,10 @@ export class GameScene extends Phaser.Scene {
   private _openPause() {
     this.gsm.setPaused(true);
     SoundManager.instance.pauseMusic();
-    this.scene.launch('PauseScene', { gameScene: this });
+    this.scene.launch('PauseScene', {
+      gameScene: this,
+      upgradeHistory: this.upgradeSystem.getHistory(),
+    });
   }
 
   private _closePause() {

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { PlayerStats } from '../types';
 import { CHARACTERS } from '../data/characters';
 import { SoundManager } from './SoundManager';
+import type { UpgradeHistoryEntry } from './UpgradeSystem';
 
 const WEAPONS = [
   { key: 'magicBolt',     label: 'BOLT',   symbol: '★', color: 0x4488ff, isActive: (_s: PlayerStats) => true },
@@ -42,6 +43,10 @@ export class UIManager {
   private weaponSymbols: Phaser.GameObjects.Text[] = [];
   private weaponLabels: Phaser.GameObjects.Text[] = [];
   private weaponUpgradeBadges: Phaser.GameObjects.Text[] = [];
+
+  private historyBg: Phaser.GameObjects.Rectangle;
+  private historyTitle: Phaser.GameObjects.Text;
+  private historyBody: Phaser.GameObjects.Text;
 
   private sfxBtn: Phaser.GameObjects.Text;
   private sfxBtnBg: Phaser.GameObjects.Rectangle;
@@ -286,6 +291,72 @@ export class UIManager {
       this.weaponUpgradeBadges.push(badge);
     });
 
+    // ——— Upgrade history panel (bottom-right, above XP bar) ———
+    const HIST_W = 154;
+    const HIST_PAD = 6;
+    const HIST_TITLE_H = 16;
+    const HIST_MAX_LINES = 12;
+    const HIST_LINE_H = 13;
+    const HIST_BODY_H = HIST_MAX_LINES * HIST_LINE_H;
+    const HIST_H = HIST_TITLE_H + HIST_BODY_H + HIST_PAD * 2;
+
+    const histRight = W - this.PAD;
+    const histBottom = H - 10 - 8 - 6;
+    const histTop = histBottom - HIST_H;
+    const histCx = histRight - HIST_W / 2;
+    const histCy = histTop + HIST_H / 2;
+
+    this.historyBg = scene.add
+      .rectangle(histCx, histCy, HIST_W, HIST_H, 0x0a0a18, 0.82)
+      .setStrokeStyle(1, 0x2a2a55)
+      .setScrollFactor(0)
+      .setDepth(100)
+      .setVisible(false);
+
+    this.historyTitle = scene.add
+      .text(histRight - HIST_W / 2 + HIST_PAD, histTop + HIST_PAD, 'BUILD', {
+        fontSize: '9px',
+        color: '#5555aa',
+        fontFamily: 'monospace',
+        fontStyle: 'bold',
+      })
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(101)
+      .setVisible(false);
+
+    this.historyBody = scene.add
+      .text(histRight - HIST_W / 2 + HIST_PAD, histTop + HIST_PAD + HIST_TITLE_H, '', {
+        fontSize: '10px',
+        color: '#aaaacc',
+        fontFamily: 'monospace',
+        lineSpacing: 3,
+      })
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(101)
+      .setVisible(false);
+  }
+
+  /** Refresh the compact build history panel in the HUD */
+  updateHistory(entries: UpgradeHistoryEntry[]) {
+    if (entries.length === 0) {
+      this.historyBg.setVisible(false);
+      this.historyTitle.setVisible(false);
+      this.historyBody.setVisible(false);
+      return;
+    }
+    const MAX_HUD_LINES = 10;
+    const visible = entries.slice(0, MAX_HUD_LINES);
+    const overflow = entries.length - MAX_HUD_LINES;
+    const lines = visible.map(e => e.count > 1 ? `${e.label} ×${e.count}` : e.label);
+    if (overflow > 0) {
+      lines.push(`+${overflow} more…`);
+    }
+    this.historyBody.setText(lines.join('\n'));
+    this.historyBg.setVisible(true);
+    this.historyTitle.setVisible(true);
+    this.historyBody.setVisible(true);
   }
 
   private _toggleSfx() {
@@ -390,5 +461,9 @@ export class UIManager {
     this.weaponSymbols.forEach(o => o.destroy());
     this.weaponLabels.forEach(o => o.destroy());
     this.weaponUpgradeBadges.forEach(o => o.destroy());
+
+    this.historyBg.destroy();
+    this.historyTitle.destroy();
+    this.historyBody.destroy();
   }
 }

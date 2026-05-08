@@ -1,6 +1,12 @@
 import { ALL_UPGRADES, getRandomUpgrades } from '../data/upgrades';
 import type { UpgradeDef, PlayerStats } from '../types';
 
+export interface UpgradeHistoryEntry {
+  id: string;
+  label: string;
+  count: number;
+}
+
 /**
  * UpgradeSystem owns all upgrade logic:
  *  - tracking how many times each upgrade has been applied
@@ -43,6 +49,19 @@ export class UpgradeSystem {
   /** Clear pending choices (e.g. if a level-up is cancelled or scene torn down) */
   clearPending(): void {
     this.pendingChoices = [];
+  }
+
+  /**
+   * Returns the list of upgrades taken during this run, in the order they
+   * were first picked, each with its label and stacked count.
+   */
+  getHistory(): UpgradeHistoryEntry[] {
+    const labelMap = new Map<string, string>(ALL_UPGRADES.map(u => [u.id, u.label]));
+    const result: UpgradeHistoryEntry[] = [];
+    for (const [id, count] of this.appliedCounts) {
+      result.push({ id, label: labelMap.get(id) ?? id, count });
+    }
+    return result;
   }
 
   /**
