@@ -223,6 +223,7 @@ export class GameScene extends Phaser.Scene {
       level: this.gsm.state.level,
       gameScene: this,
       playerStats: this.player.stats,
+      getUpgradeCount: (id: string) => this.upgradeSystem.getCount(id),
     });
   }
 

@@ -54,6 +54,7 @@ interface LevelUpData {
   level: number;
   gameScene: Phaser.Scene;
   playerStats: PlayerStats;
+  getUpgradeCount?: (id: string) => number;
 }
 
 export class LevelUpScene extends Phaser.Scene {
@@ -65,7 +66,7 @@ export class LevelUpScene extends Phaser.Scene {
   }
 
   create(data: LevelUpData) {
-    const { choices, level, gameScene, playerStats } = data;
+    const { choices, level, gameScene, playerStats, getUpgradeCount } = data;
     const W = this.scale.width;
     const H = this.scale.height;
 
@@ -142,6 +143,24 @@ export class LevelUpScene extends Phaser.Scene {
         })
         .setOrigin(0.5)
         .setDepth(4);
+
+      // Upgrade count badge — shown if this upgrade has been picked at least once
+      const count = getUpgradeCount ? getUpgradeCount(upgrade.id) : 0;
+      if (count > 0) {
+        const badgeX = cx + cardW / 2 - 2;
+        const badgeY = cardY - cardH / 2 + 2;
+        const badgeBg = this.add
+          .rectangle(badgeX, badgeY, 26, 16, 0x5533aa)
+          .setOrigin(1, 0)
+          .setDepth(5);
+        this.add
+          .text(badgeX - 13, badgeY + 8, `×${count}`, {
+            fontSize: '10px', color: '#ddccff', fontFamily: 'monospace', fontStyle: 'bold',
+          })
+          .setOrigin(0.5)
+          .setDepth(6);
+        this.cardObjects.push(badgeBg);
+      }
 
       // Keyboard shortcut hint
       this.add
