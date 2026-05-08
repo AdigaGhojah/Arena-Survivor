@@ -1,0 +1,27 @@
+import Phaser from 'phaser';
+import { BootScene } from './scenes/BootScene';
+import { GameScene } from './scenes/GameScene';
+import { LevelUpScene } from './scenes/LevelUpScene';
+import { GameOverScene } from './scenes/GameOverScene';
+
+export function createGameConfig(parent: string | HTMLElement): Phaser.Types.Core.GameConfig {
+  return {
+    type: Phaser.AUTO,
+    backgroundColor: '#111118',
+    parent,
+    width: window.innerWidth,
+    height: window.innerHeight,
+    scene: [BootScene, GameScene, LevelUpScene, GameOverScene],
+    physics: {
+      default: 'arcade',
+      arcade: { debug: false },
+    },
+    scale: {
+      mode: Phaser.Scale.RESIZE,
+      autoCenter: Phaser.Scale.CENTER_BOTH,
+    },
+    render: {
+      antialias: true,
+    },
+  };
+}
