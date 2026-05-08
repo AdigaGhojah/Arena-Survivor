@@ -4,6 +4,7 @@ import type { EnemyData } from '../types';
 export interface Enemy {
   sprite: Phaser.GameObjects.Ellipse;
   hpBar: Phaser.GameObjects.Rectangle;
+  hpBarBg: Phaser.GameObjects.Rectangle;
   data: EnemyData;
   id: number;
 }
@@ -35,9 +36,9 @@ export class EnemyManager {
     this.spawnTimer += dt;
     this.difficultyTimer += dt;
 
-    // Scale difficulty every 20 seconds
-    if (this.difficultyTimer >= 20) {
-      this.difficultyTimer -= 20;
+    // Scale difficulty every 30 seconds
+    if (this.difficultyTimer >= 30) {
+      this.difficultyTimer -= 30;
       this.wave += 1;
       this.baseHp    = Math.round(this.baseHp * 1.2);
       this.baseSpeed = Math.min(130, Math.round(this.baseSpeed * 1.08));
@@ -74,10 +75,12 @@ export class EnemyManager {
         continue;
       }
 
-      // Sync HP bar
+      // Sync HP bar and its background track
       const barWidth = 28;
       const pct = e.data.hp / e.data.maxHp;
-      e.hpBar.setPosition(e.sprite.x - barWidth / 2 + (barWidth * pct) / 2, e.sprite.y - 22);
+      const barY = e.sprite.y - 22;
+      e.hpBarBg.setPosition(e.sprite.x, barY);
+      e.hpBar.setPosition(e.sprite.x - barWidth / 2 + (barWidth * pct) / 2, barY);
       e.hpBar.width = barWidth * pct;
     }
   }
@@ -111,11 +114,10 @@ export class EnemyManager {
 
     const sprite = this.scene.add.ellipse(sx, sy, 26, 26, color).setDepth(5);
 
+    const hpBarBg = this.scene.add.rectangle(sx, sy - 22, 28, 4, 0x333333).setDepth(5.5);
     const hpBar = this.scene.add.rectangle(sx, sy - 22, 28, 4, 0x00ff44).setDepth(6);
-    // background track
-    this.scene.add.rectangle(sx, sy - 22, 28, 4, 0x333333).setDepth(5.5);
 
-    this.enemies.push({ sprite, hpBar, data, id: _idCounter++ });
+    this.enemies.push({ sprite, hpBar, hpBarBg, data, id: _idCounter++ });
   }
 
   hitEnemy(enemyIdx: number, damage: number): { died: boolean; xp: number; x: number; y: number } {
@@ -134,6 +136,7 @@ export class EnemyManager {
     const e = this.enemies[idx];
     e.sprite.destroy();
     e.hpBar.destroy();
+    e.hpBarBg.destroy();
     this.enemies.splice(idx, 1);
   }
 
@@ -141,6 +144,7 @@ export class EnemyManager {
     for (const e of this.enemies) {
       e.sprite.destroy();
       e.hpBar.destroy();
+      e.hpBarBg.destroy();
     }
     this.enemies = [];
   }

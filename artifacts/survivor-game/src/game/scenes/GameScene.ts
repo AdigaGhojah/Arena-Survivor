@@ -5,8 +5,9 @@ import { MagicBolt } from '../systems/weapons/MagicBolt';
 import { XPSystem } from '../systems/XPSystem';
 import { UIManager } from '../systems/UIManager';
 import { GameStateManager } from '../systems/GameStateManager';
-import { getRandomUpgrades } from '../data/upgrades';
+import { getRandomUpgrades, ALL_UPGRADES } from '../data/upgrades';
 import { EVENTS } from '../types';
+import type { UpgradeDef } from '../types';
 
 export class GameScene extends Phaser.Scene {
   private player!: Player;
@@ -15,6 +16,9 @@ export class GameScene extends Phaser.Scene {
   private xpSystem!: XPSystem;
   private ui!: UIManager;
   private gsm!: GameStateManager;
+
+  // Tracks the upgrade choices currently on offer — set before launching LevelUpScene
+  private pendingUpgradeChoices: UpgradeDef[] = [];
 
   // Arena tile grid
   private gridGraphics!: Phaser.GameObjects.Graphics;
@@ -44,12 +48,13 @@ export class GameScene extends Phaser.Scene {
 
     // Listen for upgrade choice coming back from LevelUpScene
     this.events.on(EVENTS.UPGRADE_CHOSEN, (upgradeId: string) => {
-      const all = getRandomUpgrades(10);
-      const def = all.find(u => u.id === upgradeId);
+      // Use the actual offered choices, not a fresh random draw
+      const def = this.pendingUpgradeChoices.find(u => u.id === upgradeId);
       if (def) {
         def.apply(this.player.stats);
         this.gsm.recordUpgrade(upgradeId);
       }
+      this.pendingUpgradeChoices = [];
       this.gsm.setPaused(false);
       this.scene.stop('LevelUpScene');
     });
@@ -148,7 +153,15 @@ export class GameScene extends Phaser.Scene {
 
   private triggerLevelUp() {
     this.gsm.setPaused(true);
-    const choices = getRandomUpgrades(3);
+    // Exclude upgrades at maxLevel, then pick 3 random valid ones
+    const excludeIds = new Set<string>(
+      ALL_UPGRADES
+        .filter(u => u.maxLevel !== undefined && this.gsm.getUpgradeCount(u.id) >= u.maxLevel)
+        .map(u => u.id)
+    );
+    const choices = getRandomUpgrades(3, excludeIds);
+    // Store the choices so the UPGRADE_CHOSEN handler can look them up correctly
+    this.pendingUpgradeChoices = choices;
     this.scene.launch('LevelUpScene', {
       choices,
       level: this.gsm.state.level,
