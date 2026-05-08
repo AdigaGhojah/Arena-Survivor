@@ -2,6 +2,18 @@ import Phaser from 'phaser';
 import type { PlayerStats } from '../types';
 import { CHARACTERS } from '../data/characters';
 
+const WEAPONS = [
+  { key: 'magicBolt',     label: 'BOLT',   symbol: '★', color: 0x4488ff, isActive: (_s: PlayerStats) => true },
+  { key: 'orbitingBlade', label: 'BLADE',  symbol: '◈', color: 0xffaa22, isActive: (s: PlayerStats) => s.orbitingBlades > 0 },
+  { key: 'areaPulse',     label: 'PULSE',  symbol: '◎', color: 0xff44aa, isActive: (s: PlayerStats) => s.areaPulse },
+  { key: 'bouncingBolt',  label: 'CHAIN',  symbol: '↯', color: 0x44ffaa, isActive: (s: PlayerStats) => s.bouncingBolt },
+] as const;
+
+const SLOT_SIZE = 40;
+const SLOT_GAP = 6;
+const LOCKED_BG   = 0x222228;
+const LOCKED_TEXT = '#555566';
+
 export class UIManager {
   private scene: Phaser.Scene;
   private hpBarBg: Phaser.GameObjects.Rectangle;
@@ -17,6 +29,11 @@ export class UIManager {
   private portraitSymbol: Phaser.GameObjects.Text;
   private charNameText: Phaser.GameObjects.Text;
 
+  private weaponSlotBgs: Phaser.GameObjects.Rectangle[] = [];
+  private weaponSlotBorders: Phaser.GameObjects.Rectangle[] = [];
+  private weaponSymbols: Phaser.GameObjects.Text[] = [];
+  private weaponLabels: Phaser.GameObjects.Text[] = [];
+
   private readonly BAR_W = 180;
   private readonly BAR_H = 14;
   private readonly XP_W = 300;
@@ -27,6 +44,7 @@ export class UIManager {
     this.scene = scene;
     const cam = scene.cameras.main;
     const W = cam.width;
+    const H = cam.height;
     const charDef = CHARACTERS[stats.characterKey] ?? CHARACTERS['warrior'];
 
     // ——— Character portrait (top-left circle) ———
@@ -73,7 +91,7 @@ export class UIManager {
       .setDepth(102);
 
     // ——— XP bar (bottom of screen) ———
-    const xpY = cam.height - 10;
+    const xpY = H - 10;
     this.xpBarBg = scene.add
       .rectangle(W / 2 - this.XP_W / 2, xpY, this.XP_W, 8, 0x222222)
       .setOrigin(0, 0)
@@ -112,6 +130,56 @@ export class UIManager {
       .setOrigin(1, 0)
       .setScrollFactor(0)
       .setDepth(100);
+
+    // ——— Weapon bar (bottom-left, above XP bar) ———
+    const slotBaseX = this.PAD;
+    const slotBaseY = H - 10 - SLOT_SIZE - 18;
+
+    WEAPONS.forEach((wDef, i) => {
+      const sx = slotBaseX + i * (SLOT_SIZE + SLOT_GAP);
+      const sy = slotBaseY;
+
+      const active = wDef.isActive(stats);
+
+      const border = scene.add
+        .rectangle(sx - 1, sy - 1, SLOT_SIZE + 2, SLOT_SIZE + 2, active ? wDef.color : 0x333340)
+        .setOrigin(0, 0)
+        .setScrollFactor(0)
+        .setDepth(100);
+
+      const bg = scene.add
+        .rectangle(sx, sy, SLOT_SIZE, SLOT_SIZE, active ? 0x111122 : LOCKED_BG)
+        .setOrigin(0, 0)
+        .setScrollFactor(0)
+        .setDepth(101);
+
+      const sym = scene.add
+        .text(sx + SLOT_SIZE / 2, sy + SLOT_SIZE / 2 - 4, wDef.symbol, {
+          fontSize: '16px',
+          color: active ? '#ffffff' : LOCKED_TEXT,
+          fontFamily: 'monospace',
+          fontStyle: active ? 'bold' : 'normal',
+        })
+        .setOrigin(0.5, 0.5)
+        .setScrollFactor(0)
+        .setDepth(102);
+
+      const lbl = scene.add
+        .text(sx + SLOT_SIZE / 2, sy + SLOT_SIZE - 6, wDef.label, {
+          fontSize: '7px',
+          color: active ? '#aaaacc' : LOCKED_TEXT,
+          fontFamily: 'monospace',
+        })
+        .setOrigin(0.5, 1)
+        .setScrollFactor(0)
+        .setDepth(102);
+
+      this.weaponSlotBorders.push(border);
+      this.weaponSlotBgs.push(bg);
+      this.weaponSymbols.push(sym);
+      this.weaponLabels.push(lbl);
+    });
+
   }
 
   update(stats: PlayerStats, level: number, score: number, elapsed: number, xp: number, xpToNext: number) {
@@ -128,6 +196,20 @@ export class UIManager {
     const mins = Math.floor(elapsed / 60);
     const secs = Math.floor(elapsed % 60).toString().padStart(2, '0');
     this.timerText.setText(`${mins}:${secs}`);
+
+    // Update weapon slot visuals
+    WEAPONS.forEach((wDef, i) => {
+      const active = wDef.isActive(stats);
+      const borderColor = active ? wDef.color : 0x333340;
+      const bgColor     = active ? 0x111122 : LOCKED_BG;
+      const symColor    = active ? '#ffffff' : LOCKED_TEXT;
+      const lblColor    = active ? '#aaaacc' : LOCKED_TEXT;
+
+      this.weaponSlotBorders[i].setFillStyle(borderColor);
+      this.weaponSlotBgs[i].setFillStyle(bgColor);
+      this.weaponSymbols[i].setStyle({ color: symColor, fontStyle: active ? 'bold' : 'normal' });
+      this.weaponLabels[i].setStyle({ color: lblColor });
+    });
   }
 
   destroy() {
@@ -143,5 +225,10 @@ export class UIManager {
     this.levelText.destroy();
     this.scoreText.destroy();
     this.timerText.destroy();
+
+    this.weaponSlotBorders.forEach(o => o.destroy());
+    this.weaponSlotBgs.forEach(o => o.destroy());
+    this.weaponSymbols.forEach(o => o.destroy());
+    this.weaponLabels.forEach(o => o.destroy());
   }
 }
