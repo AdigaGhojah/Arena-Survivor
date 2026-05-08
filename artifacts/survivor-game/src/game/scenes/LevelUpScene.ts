@@ -3,6 +3,52 @@ import type { PlayerStats, UpgradeDef } from '../types';
 import { EVENTS } from '../types';
 import { SoundManager } from '../systems/SoundManager';
 
+function getRecommendedIndex(choices: UpgradeDef[], stats: PlayerStats): number {
+  const scores = choices.map((upgrade) => {
+    // Weapon-specific upgrades: highest priority when the player already has that weapon
+    const isOrbitUpgrade = ['sharpenedBlades', 'widerOrbit', 'swiftBlades'].includes(upgrade.id);
+    const isPulseUpgrade = ['biggerPulse', 'fasterPulse', 'chainPulse'].includes(upgrade.id);
+    const isBoltUpgrade  = ['extraBounce', 'chainLightning', 'overcharge'].includes(upgrade.id);
+
+    if (isOrbitUpgrade && stats.orbitingBlades > 0) return 90;
+    if (isPulseUpgrade && stats.areaPulse)           return 90;
+    if (isBoltUpgrade  && stats.bouncingBolt)        return 90;
+
+    // Unlock a new weapon — high priority if player has NO special weapons at all yet
+    const hasNoWeapons = stats.orbitingBlades === 0 && !stats.areaPulse && !stats.bouncingBolt;
+    if (hasNoWeapons && (upgrade.id === 'orbitingBlade' || upgrade.id === 'areaPulse' || upgrade.id === 'bouncingBolt')) return 80;
+
+    // Defensive priority if low HP (below 40 % of max)
+    if (stats.hp < stats.maxHp * 0.4) {
+      if (upgrade.id === 'maxHp') return 70;
+      if (upgrade.id === 'regen') return 65;
+    }
+
+    // Core offensive stats — score inversely proportional to current value
+    // so whichever is relatively lowest gets recommended
+    if (upgrade.id === 'damage')          return 50 + 200 / stats.damage;
+    if (upgrade.id === 'attackSpeed')     return 50 + 50  / stats.attackSpeed;
+    if (upgrade.id === 'extraProjectile') return 50 + 30  / stats.projectileCount;
+    if (upgrade.id === 'critChance')      return 50 + 30  * (1 - stats.critChance);
+    if (upgrade.id === 'piercing')        return 50 + 20  / (stats.piercing + 1);
+
+    // Utility
+    if (upgrade.id === 'projectileSize') return 40;
+    if (upgrade.id === 'moveSpeed')      return 38;
+    if (upgrade.id === 'maxHp')          return 35;
+    if (upgrade.id === 'regen')          return 32;
+    if (upgrade.id === 'xpMagnet')       return 28;
+
+    return 10;
+  });
+
+  let best = 0;
+  for (let i = 1; i < scores.length; i++) {
+    if (scores[i] > scores[best]) best = i;
+  }
+  return best;
+}
+
 interface LevelUpData {
   choices: UpgradeDef[];
   level: number;
@@ -49,6 +95,8 @@ export class LevelUpScene extends Phaser.Scene {
     const totalW = choices.length * cardW + (choices.length - 1) * 20;
     const startX = W / 2 - totalW / 2;
 
+    const recommendedIdx = getRecommendedIndex(choices, playerStats);
+
     const emitChoice = (upgradeId: string) => {
       gameScene.events.emit(EVENTS.UPGRADE_CHOSEN, upgradeId);
     };
@@ -56,18 +104,29 @@ export class LevelUpScene extends Phaser.Scene {
     choices.forEach((upgrade, i) => {
       const cx = startX + i * (cardW + 20) + cardW / 2;
       const cy = H / 2;
+      const isRecommended = i === recommendedIdx;
 
-      const bg = this.add.rectangle(cx, cy, cardW, cardH, 0x1a1a2e).setDepth(2);
-      const border = this.add.rectangle(cx, cy, cardW, cardH).setStrokeStyle(2, 0x6644cc).setDepth(3);
+      // Recommended card sits slightly higher for visual separation
+      const cardY = isRecommended ? cy - 6 : cy;
+
+      const bg = this.add.rectangle(cx, cardY, cardW, cardH, isRecommended ? 0x1e1a10 : 0x1a1a2e).setDepth(2);
+
+      // Recommended card: gold double border (outer glow + inner stroke)
+      if (isRecommended) {
+        this.add.rectangle(cx, cardY, cardW + 6, cardH + 6).setStrokeStyle(3, 0xffcc00, 0.5).setDepth(2);
+      }
+      const borderColor = isRecommended ? 0xffcc00 : 0x6644cc;
+      const borderThickness = isRecommended ? 2 : 2;
+      const border = this.add.rectangle(cx, cardY, cardW, cardH).setStrokeStyle(borderThickness, borderColor).setDepth(3);
 
       const icon = this.add
-        .text(cx, cy - 45, this.upgradeIcon(upgrade.id), { fontSize: '28px' })
+        .text(cx, cardY - 45, this.upgradeIcon(upgrade.id), { fontSize: '28px' })
         .setOrigin(0.5)
         .setDepth(4);
 
       const label = this.add
-        .text(cx, cy - 8, upgrade.label, {
-          fontSize: '13px', color: '#ffffff', fontFamily: 'monospace', fontStyle: 'bold',
+        .text(cx, cardY - 8, upgrade.label, {
+          fontSize: '13px', color: isRecommended ? '#ffdd44' : '#ffffff', fontFamily: 'monospace', fontStyle: 'bold',
           wordWrap: { width: cardW - 16 },
         })
         .setOrigin(0.5)
@@ -77,7 +136,7 @@ export class LevelUpScene extends Phaser.Scene {
         ? upgrade.dynamicDescription(playerStats)
         : upgrade.description;
       const desc = this.add
-        .text(cx, cy + 22, descText, {
+        .text(cx, cardY + 22, descText, {
           fontSize: '11px', color: '#aaaaff', fontFamily: 'monospace',
           wordWrap: { width: cardW - 12 },
         })
@@ -86,27 +145,41 @@ export class LevelUpScene extends Phaser.Scene {
 
       // Keyboard shortcut hint
       this.add
-        .text(cx, cy + cardH / 2 - 16, `[${i + 1}]`, {
-          fontSize: '11px', color: '#666688', fontFamily: 'monospace',
+        .text(cx, cardY + cardH / 2 - 16, `[${i + 1}]`, {
+          fontSize: '11px', color: isRecommended ? '#aa8800' : '#666688', fontFamily: 'monospace',
         })
         .setOrigin(0.5)
         .setDepth(4);
 
+      // "★ Best Pick" badge on recommended card
+      if (isRecommended) {
+        const badgeBg = this.add
+          .rectangle(cx, cardY - cardH / 2 - 1, cardW * 0.65, 18, 0xffcc00)
+          .setDepth(5);
+        this.add
+          .text(cx, cardY - cardH / 2 - 1, '★ Best Pick', {
+            fontSize: '10px', color: '#1a1000', fontFamily: 'monospace', fontStyle: 'bold',
+          })
+          .setOrigin(0.5)
+          .setDepth(6);
+        this.cardObjects.push(badgeBg);
+      }
+
       // Hit zone for clicking
       const hitZone = this.add
-        .rectangle(cx, cy, cardW, cardH, 0xffffff, 0)
-        .setDepth(5)
+        .rectangle(cx, cardY, cardW, cardH, 0xffffff, 0)
+        .setDepth(7)
         .setInteractive({ useHandCursor: true });
 
       hitZone.on('pointerover', () => {
-        bg.setFillStyle(0x2a2a4e);
-        border.setStrokeStyle(2, 0xaa88ff);
-        label.setColor('#ffdd44');
+        bg.setFillStyle(isRecommended ? 0x2e2810 : 0x2a2a4e);
+        border.setStrokeStyle(2, isRecommended ? 0xffe566 : 0xaa88ff);
+        if (!isRecommended) label.setColor('#ffdd44');
       });
       hitZone.on('pointerout', () => {
-        bg.setFillStyle(0x1a1a2e);
-        border.setStrokeStyle(2, 0x6644cc);
-        label.setColor('#ffffff');
+        bg.setFillStyle(isRecommended ? 0x1e1a10 : 0x1a1a2e);
+        border.setStrokeStyle(2, isRecommended ? 0xffcc00 : 0x6644cc);
+        if (!isRecommended) label.setColor('#ffffff');
       });
       hitZone.on('pointerdown', () => emitChoice(upgrade.id));
 
