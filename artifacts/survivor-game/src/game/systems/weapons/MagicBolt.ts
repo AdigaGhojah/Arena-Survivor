@@ -19,6 +19,7 @@ const MAX_LIFETIME = 2.5;
 export class MagicBolt extends WeaponSystem {
   private projectiles: Projectile[] = [];
   private fireTimer = 0;
+  onFire?: () => void;
 
   constructor(scene: Phaser.Scene, stats: PlayerStats) {
     super(scene, stats);
@@ -97,6 +98,7 @@ export class MagicBolt extends WeaponSystem {
   private fire(px: number, py: number, enemies: EnemyManager) {
     const enemyList = enemies.all;
     if (enemyList.length === 0) return;
+    this.onFire?.();
 
     // Find nearest enemy
     let nearest = enemyList[0];

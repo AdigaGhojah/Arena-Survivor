@@ -9,6 +9,7 @@ import { XPSystem } from '../systems/XPSystem';
 import { UIManager } from '../systems/UIManager';
 import { GameStateManager } from '../systems/GameStateManager';
 import { UpgradeSystem } from '../systems/UpgradeSystem';
+import { SoundManager } from '../systems/SoundManager';
 import { EVENTS } from '../types';
 
 export class GameScene extends Phaser.Scene {
@@ -44,6 +45,7 @@ export class GameScene extends Phaser.Scene {
     this.player = new Player(this, W / 2, H / 2, data?.characterKey);
     this.enemyManager = new EnemyManager(this);
     this.magicBolt = new MagicBolt(this, this.player.stats);
+    this.magicBolt.onFire = () => SoundManager.instance.playAttack();
     this.orbitingBlade = null;
     this.areaPulse = null;
     this.bouncingBolt = null;
@@ -103,6 +105,11 @@ export class GameScene extends Phaser.Scene {
       const onHit = ({ enemyIndex, damage, isCrit }: { enemyIndex: number; damage: number; isCrit: boolean }) => {
         if (enemyIndex < 0 || enemyIndex >= this.enemyManager.all.length) return;
         const result = this.enemyManager.hitEnemy(enemyIndex, damage);
+        if (isCrit) {
+          SoundManager.instance.playCrit();
+        } else {
+          SoundManager.instance.playHit();
+        }
         if (result.died) {
           this.gsm.addScore(isCrit ? 20 : 10);
           this.xpSystem.spawnGem(result.x, result.y, result.xp);
@@ -130,8 +137,11 @@ export class GameScene extends Phaser.Scene {
         this.player.stats.xpMagnetRange,
         paused
       );
-      if (xpGained > 0 && this.gsm.addXP(xpGained)) {
-        this.triggerLevelUp();
+      if (xpGained > 0) {
+        SoundManager.instance.playXPCollect();
+        if (this.gsm.addXP(xpGained)) {
+          this.triggerLevelUp();
+        }
       }
 
       // Enemy contact damage
@@ -169,6 +179,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleGameOver() {
+    SoundManager.instance.playDeath();
     this.gsm.setGameOver();
     this.upgradeSystem.clearPending();
     this.enemyManager.destroyAll();

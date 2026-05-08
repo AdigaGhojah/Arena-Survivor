@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { UpgradeDef } from '../types';
 import { EVENTS } from '../types';
+import { SoundManager } from '../systems/SoundManager';
 
 interface LevelUpData {
   choices: UpgradeDef[];
@@ -20,6 +21,8 @@ export class LevelUpScene extends Phaser.Scene {
     const { choices, level, gameScene } = data;
     const W = this.scale.width;
     const H = this.scale.height;
+
+    SoundManager.instance.playLevelUp();
 
     // Semi-transparent backdrop
     this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.75).setDepth(0);
