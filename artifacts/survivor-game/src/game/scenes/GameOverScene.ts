@@ -1,12 +1,14 @@
 import Phaser from 'phaser';
 import { CHARACTERS } from '../data/characters';
 import { checkAndGrantUnlocks } from '../data/unlocks';
+import { saveRunResult } from '../data/highscores';
 import type { CharacterKey } from '../types';
 
 interface GameOverData {
   score: number;
   elapsed: number;
   level: number;
+  characterKey?: CharacterKey;
 }
 
 export class GameOverScene extends Phaser.Scene {
@@ -17,11 +19,16 @@ export class GameOverScene extends Phaser.Scene {
   create(data: GameOverData) {
     const W = this.scale.width;
     const H = this.scale.height;
-    const { score, elapsed, level } = data;
+    const { score, elapsed, level, characterKey } = data;
 
     this.cameras.main.setBackgroundColor(0x08080f);
 
     const newlyUnlocked = checkAndGrantUnlocks(elapsed, level);
+
+    const { newBestScore, newBestTime } = characterKey
+      ? saveRunResult(characterKey, score, elapsed)
+      : { newBestScore: false, newBestTime: false };
+    const isNewBest = newBestScore || newBestTime;
 
     const mins = Math.floor(elapsed / 60);
     const secs = Math.floor(elapsed % 60).toString().padStart(2, '0');
@@ -53,12 +60,31 @@ export class GameOverScene extends Phaser.Scene {
       }).setOrigin(1, 0.5);
     });
 
+    if (isNewBest) {
+      this.buildNewBestBadge(W, panelY);
+    }
+
     if (newlyUnlocked.length > 0) {
       this.buildUnlockBanner(W, H, newlyUnlocked);
     } else {
       this.buildRestartButton(W, H * 0.72);
       this.buildScoreDisplay(W, H, score);
     }
+  }
+
+  private buildNewBestBadge(W: number, panelY: number) {
+    const badge = this.add.text(W / 2 + 172, panelY - 74, '★ NEW BEST!', {
+      fontSize: '11px', color: '#ffdd44', fontFamily: 'monospace', fontStyle: 'bold',
+    }).setOrigin(0.5).setDepth(10);
+
+    this.tweens.add({
+      targets: badge,
+      alpha: { from: 0.5, to: 1 },
+      duration: 500,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
   }
 
   private buildUnlockBanner(W: number, H: number, keys: CharacterKey[]) {

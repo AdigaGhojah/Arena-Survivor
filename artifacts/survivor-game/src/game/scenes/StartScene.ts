@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { CHARACTERS, CHARACTER_ORDER } from '../data/characters';
 import { getUnlockedCharacters } from '../data/unlocks';
+import { getPersonalBest } from '../data/highscores';
 import type { CharacterKey } from '../types';
 import type { CharacterDef } from '../data/characters';
 
@@ -91,7 +92,7 @@ export class StartScene extends Phaser.Scene {
 
   private buildCharacterCards(W: number, H: number) {
     const cardW = Math.min(160, (W - 80) / 3 - 16);
-    const cardH = 240;
+    const cardH = 268;
     const spacing = cardW + 20;
     const totalW = spacing * 3 - 20;
     const startX = W / 2 - totalW / 2;
@@ -166,6 +167,29 @@ export class StartScene extends Phaser.Scene {
             align: 'center', wordWrap: { width: cardW - 12 },
           }).setOrigin(0.5, 0).setDepth(5).setAlpha(0.85);
         }
+      }
+
+      const bestDividerY = cardY - cardH / 2 + 232;
+      const bestDivG = this.add.graphics().setDepth(5);
+      bestDivG.lineStyle(1, isUnlocked ? def.color : 0x333344, 0.2);
+      bestDivG.moveTo(cx - cardW / 2 + 10, bestDividerY);
+      bestDivG.lineTo(cx + cardW / 2 - 10, bestDividerY);
+      bestDivG.strokePath();
+
+      const best = isUnlocked ? getPersonalBest(key) : null;
+      const bestY = cardY - cardH / 2 + 248;
+      if (best) {
+        const bMins = Math.floor(best.bestElapsed / 60);
+        const bSecs = Math.floor(best.bestElapsed % 60).toString().padStart(2, '0');
+        this.add.text(cx, bestY, `Best  ${best.bestScore}pts  ${bMins}:${bSecs}`, {
+          fontSize: '9px', color: def.accentColor, fontFamily: 'monospace',
+          align: 'center',
+        }).setOrigin(0.5).setDepth(5).setAlpha(0.85);
+      } else if (isUnlocked) {
+        this.add.text(cx, bestY, 'No run yet', {
+          fontSize: '9px', color: '#444466', fontFamily: 'monospace',
+          align: 'center',
+        }).setOrigin(0.5).setDepth(5);
       }
 
       if (isUnlocked) {
