@@ -34,6 +34,7 @@ export interface UpgradeDef {
   id: string;
   label: string;
   description: string;
+  dynamicDescription?: (stats: PlayerStats) => string;
   apply: (stats: PlayerStats) => void;
   maxLevel?: number;
   requires?: (stats: PlayerStats) => boolean;

@@ -183,6 +183,7 @@ export class GameScene extends Phaser.Scene {
       choices,
       level: this.gsm.state.level,
       gameScene: this,
+      playerStats: this.player.stats,
     });
   }
 

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { UpgradeDef } from '../types';
+import type { PlayerStats, UpgradeDef } from '../types';
 import { EVENTS } from '../types';
 import { SoundManager } from '../systems/SoundManager';
 
@@ -7,6 +7,7 @@ interface LevelUpData {
   choices: UpgradeDef[];
   level: number;
   gameScene: Phaser.Scene;
+  playerStats: PlayerStats;
 }
 
 export class LevelUpScene extends Phaser.Scene {
@@ -18,7 +19,7 @@ export class LevelUpScene extends Phaser.Scene {
   }
 
   create(data: LevelUpData) {
-    const { choices, level, gameScene } = data;
+    const { choices, level, gameScene, playerStats } = data;
     const W = this.scale.width;
     const H = this.scale.height;
 
@@ -72,8 +73,11 @@ export class LevelUpScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setDepth(4);
 
+      const descText = upgrade.dynamicDescription
+        ? upgrade.dynamicDescription(playerStats)
+        : upgrade.description;
       const desc = this.add
-        .text(cx, cy + 22, upgrade.description, {
+        .text(cx, cy + 22, descText, {
           fontSize: '11px', color: '#aaaaff', fontFamily: 'monospace',
           wordWrap: { width: cardW - 12 },
         })
