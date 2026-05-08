@@ -10,6 +10,7 @@ interface LevelUpData {
 
 export class LevelUpScene extends Phaser.Scene {
   private cardObjects: Phaser.GameObjects.GameObject[] = [];
+  private keyListeners: Array<{ key: Phaser.Input.Keyboard.Key; handler: () => void }> = [];
 
   constructor() {
     super({ key: 'LevelUpScene' });
@@ -44,6 +45,10 @@ export class LevelUpScene extends Phaser.Scene {
     const totalW = choices.length * cardW + (choices.length - 1) * 20;
     const startX = W / 2 - totalW / 2;
 
+    const emitChoice = (upgradeId: string) => {
+      gameScene.events.emit(EVENTS.UPGRADE_CHOSEN, upgradeId);
+    };
+
     choices.forEach((upgrade, i) => {
       const cx = startX + i * (cardW + 20) + cardW / 2;
       const cy = H / 2;
@@ -72,6 +77,14 @@ export class LevelUpScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setDepth(4);
 
+      // Keyboard shortcut hint
+      this.add
+        .text(cx, cy + cardH / 2 - 16, `[${i + 1}]`, {
+          fontSize: '11px', color: '#666688', fontFamily: 'monospace',
+        })
+        .setOrigin(0.5)
+        .setDepth(4);
+
       // Hit zone for clicking
       const hitZone = this.add
         .rectangle(cx, cy, cardW, cardH, 0xffffff, 0)
@@ -88,28 +101,27 @@ export class LevelUpScene extends Phaser.Scene {
         border.setStrokeStyle(2, 0x6644cc);
         label.setColor('#ffffff');
       });
-      hitZone.on('pointerdown', () => {
-        gameScene.events.emit(EVENTS.UPGRADE_CHOSEN, upgrade.id);
-      });
+      hitZone.on('pointerdown', () => emitChoice(upgrade.id));
 
       this.cardObjects.push(bg, border, icon, label, desc, hitZone);
-    });
 
-    // Keyboard shortcut hints
-    choices.forEach((upgrade, i) => {
-      const cx = startX + i * (cardW + 20) + cardW / 2;
-      const cy = H / 2;
-      this.add
-        .text(cx, cy + cardH / 2 - 16, `[${i + 1}]`, {
-          fontSize: '11px', color: '#666688', fontFamily: 'monospace',
-        })
-        .setOrigin(0.5)
-        .setDepth(4);
-
-      this.input.keyboard?.addKey(49 + i).once('down', () => {
-        gameScene.events.emit(EVENTS.UPGRADE_CHOSEN, upgrade.id);
-      });
+      // Register keyboard shortcut — tracked for explicit cleanup on shutdown
+      const key = this.input.keyboard?.addKey(49 + i);
+      if (key) {
+        const handler = () => emitChoice(upgrade.id);
+        key.once('down', handler);
+        this.keyListeners.push({ key, handler });
+      }
     });
+  }
+
+  shutdown() {
+    // Remove any pending keyboard listeners so they don't fire in subsequent level-ups
+    for (const { key, handler } of this.keyListeners) {
+      key.off('down', handler);
+    }
+    this.keyListeners = [];
+    this.cardObjects = [];
   }
 
   private upgradeIcon(id: string): string {

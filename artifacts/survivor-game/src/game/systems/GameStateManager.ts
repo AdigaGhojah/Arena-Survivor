@@ -17,7 +17,6 @@ export function xpForLevel(level: number): number {
 
 export class GameStateManager {
   public state: GameState;
-  private upgradesChosen: Map<string, number> = new Map();
 
   constructor() {
     this.state = {
@@ -49,14 +48,6 @@ export class GameStateManager {
       return true; // leveled up
     }
     return false;
-  }
-
-  recordUpgrade(id: string) {
-    this.upgradesChosen.set(id, (this.upgradesChosen.get(id) ?? 0) + 1);
-  }
-
-  getUpgradeCount(id: string): number {
-    return this.upgradesChosen.get(id) ?? 0;
   }
 
   setPaused(v: boolean) {
