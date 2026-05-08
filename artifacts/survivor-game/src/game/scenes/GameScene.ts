@@ -170,6 +170,9 @@ export class GameScene extends Phaser.Scene {
       this.areaPulse?.update(delta, this.player.x, this.player.y, this.enemyManager, paused, onHit);
       this.bouncingBolt?.update(delta, this.player.x, this.player.y, this.enemyManager, paused, onHit);
 
+      // Evolve music tempo/density based on elapsed run time
+      SoundManager.instance.updateMusicPhase(this.gsm.state.elapsed);
+
       const xpGained = this.xpSystem.update(
         delta,
         this.player.x,

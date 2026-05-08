@@ -5,6 +5,11 @@
  * Two independent audio paths:
  *   SFX  → masterGain (gain 0.35) → destination
  *   Music → musicMasterGain       → destination
+ *
+ * Music phases (driven by elapsed run time in seconds):
+ *   Phase 0 — Calm   (  0–120 s) : BPM 112, full rests, bass A2
+ *   Phase 1 — Tense  (120–240 s) : BPM 132, fewer rests, bass slightly raised
+ *   Phase 2 — Frantic (240 s+)   : BPM 158, minimal rests, bass raised more
  */
 export class SoundManager {
   private static _instance: SoundManager | null = null;
@@ -42,11 +47,35 @@ export class SoundManager {
   private musicNextNoteTime = 0;
   private musicStepIndex = 0;
 
-  // BPM / rhythm
-  private readonly BPM = 112;
-  private readonly STEP = (60 / this.BPM) / 2;   // 8th note in seconds (~0.268 s)
-  private readonly LOOKAHEAD = 0.1;               // schedule this far ahead (s)
-  private readonly SCHED_INTERVAL_MS = 80;        // re-schedule every N ms
+  // ── Dynamic BPM / rhythm (mutated as phases evolve) ──────────────────────
+  /** Current 8th-note duration in seconds — interpolates toward _targetStep */
+  private _step = (60 / 112) / 2;
+  /** Target 8th-note step the scheduler is moving toward */
+  private _targetStep = (60 / 112) / 2;
+  /** Current rest-fill probability — interpolates toward _targetRestFill */
+  private _restFill = 0;
+  /** Target rest-fill the scheduler is moving toward */
+  private _targetRestFill = 0;
+  /**
+   * Interpolation alpha per scheduler tick (every ~80 ms).
+   * ~0.012 means ≈85 % of the way there in ~10 seconds of real time.
+   */
+  private readonly INTERP_ALPHA = 0.012;
+
+  private readonly LOOKAHEAD = 0.1;           // schedule this far ahead (s)
+  private readonly SCHED_INTERVAL_MS = 80;    // re-schedule every N ms
+
+  // Phase tracking
+  private _musicPhase = -1;  // -1 = not started
+
+  /** BPM targets for each phase */
+  private readonly PHASE_BPM   = [112, 132, 158] as const;
+  /** Bass root frequency (Hz) for each phase */
+  private readonly PHASE_BASS  = [110.0, 116.5, 123.5] as const;
+  /** Target rest-fill probability for each phase (higher = denser melody) */
+  private readonly PHASE_REST_FILL = [0.0, 0.45, 0.80] as const;
+  /** Phase thresholds in elapsed seconds */
+  private readonly PHASE_AT    = [0, 120, 240] as const;
 
   // Minor-pentatonic scale (A): A3 C4 D4 E4 G4 A4 C5
   private readonly SCALE = [220, 261.63, 293.66, 329.63, 392.0, 440.0, 523.25];
@@ -151,6 +180,14 @@ export class SoundManager {
 
     this.musicActive = true;
 
+    // Reset phase state for a fresh run
+    this._musicPhase = -1;
+    const initialStep = (60 / this.PHASE_BPM[0]) / 2;
+    this._step = initialStep;
+    this._targetStep = initialStep;
+    this._restFill = this.PHASE_REST_FILL[0];
+    this._targetRestFill = this.PHASE_REST_FILL[0];
+
     const t = ctx.currentTime;
     dest.gain.cancelScheduledValues(t);
     dest.gain.setValueAtTime(0, t);
@@ -166,7 +203,7 @@ export class SoundManager {
 
     this.musicBassOsc = ctx.createOscillator();
     this.musicBassOsc.type = 'sine';
-    this.musicBassOsc.frequency.value = 110; // A2
+    this.musicBassOsc.frequency.value = this.PHASE_BASS[0]; // A2
     this.musicBassOsc.connect(this.musicBassGain);
     this.musicBassOsc.start(t);
 
@@ -220,12 +257,65 @@ export class SoundManager {
     this._scheduleMelodyLoop(ctx, dest);
   }
 
+  /**
+   * Call every game frame (when not paused) with the elapsed run time in seconds.
+   * Transitions the music through calm → tense → frantic phases smoothly.
+   */
+  updateMusicPhase(elapsedSeconds: number) {
+    if (!this.musicActive || !this.ctx || !this.musicBassOsc) return;
+
+    // Determine which phase we're in
+    let targetPhase = 0;
+    for (let i = this.PHASE_AT.length - 1; i >= 0; i--) {
+      if (elapsedSeconds >= this.PHASE_AT[i]) {
+        targetPhase = i;
+        break;
+      }
+    }
+
+    if (targetPhase === this._musicPhase) return; // no change needed
+    this._musicPhase = targetPhase;
+
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+
+    // ── Set target BPM/density — scheduler will interpolate gradually ─────────
+    this._targetStep = (60 / this.PHASE_BPM[targetPhase]) / 2;
+    this._targetRestFill = this.PHASE_REST_FILL[targetPhase];
+
+    // ── Glide bass frequency up for rising tension ────────────────────────────
+    const targetBassFreq = this.PHASE_BASS[targetPhase];
+    this.musicBassOsc.frequency.cancelScheduledValues(t);
+    this.musicBassOsc.frequency.setValueAtTime(this.musicBassOsc.frequency.value, t);
+    this.musicBassOsc.frequency.linearRampToValueAtTime(targetBassFreq, t + 4.0);
+
+    // ── Gradually raise LFO speed for agitation in later phases ──────────────
+    if (this.musicLfoBass) {
+      const lfoTarget = targetPhase === 0 ? 0.15 : targetPhase === 1 ? 0.22 : 0.32;
+      this.musicLfoBass.frequency.cancelScheduledValues(t);
+      this.musicLfoBass.frequency.setValueAtTime(this.musicLfoBass.frequency.value, t);
+      this.musicLfoBass.frequency.linearRampToValueAtTime(lfoTarget, t + 4.0);
+    }
+
+    // ── Raise pad gain slightly in later phases for density ───────────────────
+    if (this.musicPadGain) {
+      const padTarget = targetPhase === 0 ? 0.22 : targetPhase === 1 ? 0.28 : 0.34;
+      this.musicPadGain.gain.cancelScheduledValues(t);
+      this.musicPadGain.gain.setValueAtTime(this.musicPadGain.gain.value, t);
+      this.musicPadGain.gain.linearRampToValueAtTime(padTarget, t + 4.0);
+    }
+  }
+
   private _scheduleMelodyLoop(ctx: AudioContext, dest: GainNode) {
     const schedule = () => {
       if (!this.musicActive) return;
 
+      // ── Gradually interpolate tempo and density toward phase targets ──────────
+      this._step     += (this._targetStep     - this._step)     * this.INTERP_ALPHA;
+      this._restFill += (this._targetRestFill - this._restFill) * this.INTERP_ALPHA;
+
       const now = ctx.currentTime;
-      const until = now + this.LOOKAHEAD + this.STEP;
+      const until = now + this.LOOKAHEAD + this._step;
 
       while (this.musicNextNoteTime < until) {
         const stepFreqIdx = this.MELODY_PATTERN[
@@ -233,11 +323,17 @@ export class SoundManager {
         ];
         this.musicStepIndex++;
 
-        if (stepFreqIdx >= 0) {
-          this._playMelodyNote(ctx, dest, this.SCALE[stepFreqIdx], this.musicNextNoteTime);
+        const isRest = stepFreqIdx < 0;
+
+        // In higher phases, some rests become notes (raises density gradually)
+        if (!isRest || (isRest && Math.random() < this._restFill)) {
+          const freqIdx = isRest
+            ? Math.floor(Math.random() * this.SCALE.length) // fill rest with random scale note
+            : stepFreqIdx;
+          this._playMelodyNote(ctx, dest, this.SCALE[freqIdx], this.musicNextNoteTime);
         }
 
-        this.musicNextNoteTime += this.STEP;
+        this.musicNextNoteTime += this._step;
       }
 
       this.musicSchedulerTimer = setTimeout(schedule, this.SCHED_INTERVAL_MS);
@@ -247,11 +343,14 @@ export class SoundManager {
   }
 
   private _playMelodyNote(ctx: AudioContext, dest: GainNode, freq: number, at: number) {
+    // Smoothly scale note gain as rest-fill increases (0 → max 0.34)
+    const phaseGain = 0.28 + this._restFill * 0.075;
+
     const noteGain = ctx.createGain();
     noteGain.gain.setValueAtTime(0, at);
-    noteGain.gain.linearRampToValueAtTime(0.28, at + 0.02);
-    noteGain.gain.setValueAtTime(0.28, at + this.STEP * 0.55);
-    noteGain.gain.exponentialRampToValueAtTime(0.001, at + this.STEP * 0.95);
+    noteGain.gain.linearRampToValueAtTime(phaseGain, at + 0.02);
+    noteGain.gain.setValueAtTime(phaseGain, at + this._step * 0.55);
+    noteGain.gain.exponentialRampToValueAtTime(0.001, at + this._step * 0.95);
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
@@ -270,7 +369,7 @@ export class SoundManager {
     filter.connect(noteGain);
     noteGain.connect(dest);
 
-    const stop = at + this.STEP * 1.1;
+    const stop = at + this._step * 1.1;
     osc.start(at);
     osc.stop(stop);
   }
@@ -279,6 +378,7 @@ export class SoundManager {
   stopMusic(fadeDuration = 1.5) {
     if (!this.musicActive) return;
     this.musicActive = false;
+    this._musicPhase = -1;
 
     if (this.musicSchedulerTimer !== null) {
       clearTimeout(this.musicSchedulerTimer);
