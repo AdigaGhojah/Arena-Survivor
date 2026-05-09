@@ -7,6 +7,9 @@ on:
     paths:
       - 'artifacts/survivor-game/**'
       - '.github/workflows/build-electron.yml'
+    # Tag pushes (e.g. v1.0.0) always build regardless of paths filter
+    tags:
+      - 'v*.*.*'
   workflow_dispatch:
 
 jobs:
@@ -58,9 +61,9 @@ jobs:
         working-directory: artifacts/survivor-game
         run: pnpm electron:build
         env:
-          # Tells electron-builder not to publish (we upload artifacts manually)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Always upload to Actions artifacts (30-day retention, accessible to logged-in users)
       - name: Upload NSIS installer (.exe)
         uses: actions/upload-artifact@v4
         with:
@@ -76,3 +79,17 @@ jobs:
           path: artifacts/survivor-game/release/win-unpacked/
           if-no-files-found: error
           retention-days: 30
+
+      # On version-tag pushes only: publish a permanent GitHub Release
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Auto-Survivor Roguelike ${{ github.ref_name }}
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          files: |
+            artifacts/survivor-game/release/*.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
