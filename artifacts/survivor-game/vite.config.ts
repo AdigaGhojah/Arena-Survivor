@@ -4,7 +4,8 @@ import path from "path";
 import runtimeErrorOverlay from "@replit/vite-plugin-runtime-error-modal";
 
 const port = Number(process.env.PORT ?? 5173);
-const basePath = process.env.BASE_PATH ?? "/";
+// ELECTRON_BUILD=1 → relative paths so assets load correctly from file:// protocol
+const basePath = process.env.ELECTRON_BUILD ? "./" : (process.env.BASE_PATH ?? "/");
 
 export default defineConfig({
   base: basePath,

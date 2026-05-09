@@ -1,0 +1,39 @@
+appId: com.autosurvivor.roguelike
+productName: Auto-Survivor Roguelike
+
+directories:
+  output: release
+  buildResources: electron/build-resources
+
+# Files bundled into the app package.
+# dist/public = Vite renderer output; electron/ = main process & preload.
+files:
+  - dist/public/**/*
+  - electron/main.cjs
+  - electron/preload.cjs
+  - package.json
+
+win:
+  target:
+    - target: dir
+      arch:
+        - x64
+    - target: nsis
+      arch:
+        - x64
+  # icon: electron/build-resources/icon.ico  (add a 256x256 ICO file here for a custom icon)
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  installerIcon: ~
+  uninstallerIcon: ~
+
+linux:
+  target:
+    - target: dir
+      arch:
+        - x64
+
+mac:
+  target: ~
