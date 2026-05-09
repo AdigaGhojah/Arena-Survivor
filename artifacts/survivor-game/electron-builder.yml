@@ -1,9 +1,6 @@
 appId: com.autosurvivor.roguelike
 productName: Auto-Survivor Roguelike
 
-# Never auto-publish during build — the CI workflow handles releases via softprops/action-gh-release
-publish: never
-
 directories:
   output: release
   buildResources: electron/build-resources

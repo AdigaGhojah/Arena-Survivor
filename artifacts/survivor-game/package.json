@@ -12,7 +12,7 @@
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "electron:dev": "concurrently \"vite --config vite.config.ts\" \"wait-on http://localhost:5173 && electron .\"",
-    "electron:build": "cross-env ELECTRON_BUILD=1 vite build --config vite.config.ts && electron-builder --config electron-builder.yml",
+    "electron:build": "cross-env ELECTRON_BUILD=1 vite build --config vite.config.ts && electron-builder --config electron-builder.yml --publish never",
     "package": "pnpm electron:build"
   },
   "dependencies": {
