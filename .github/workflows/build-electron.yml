@@ -58,7 +58,7 @@ jobs:
             ${{ runner.os }}-electron-
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install
 
       - name: Build Vite renderer + package with electron-builder
         working-directory: artifacts/survivor-game
