@@ -1,0 +1,78 @@
+name: Build Windows Installer
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'artifacts/survivor-game/**'
+      - '.github/workflows/build-electron.yml'
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    name: Build Windows .exe
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Get pnpm store path
+        id: pnpm-cache
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_OUTPUT
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Cache Electron binaries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: ${{ runner.os }}-electron-${{ hashFiles('artifacts/survivor-game/package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-electron-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Vite renderer + package with electron-builder
+        working-directory: artifacts/survivor-game
+        run: pnpm package
+        env:
+          # Tells electron-builder not to publish (we upload artifacts manually)
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload NSIS installer (.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Auto-Survivor-Roguelike-Setup-Windows-x64
+          path: artifacts/survivor-game/release/*.exe
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload unpacked app folder
+        uses: actions/upload-artifact@v4
+        with:
+          name: Auto-Survivor-Roguelike-Unpacked-Windows-x64
+          path: artifacts/survivor-game/release/win-unpacked/
+          if-no-files-found: warn
+          retention-days: 30
