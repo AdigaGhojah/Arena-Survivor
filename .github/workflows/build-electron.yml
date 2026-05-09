@@ -63,8 +63,6 @@ jobs:
       - name: Build Vite renderer + package with electron-builder
         working-directory: artifacts/survivor-game
         run: pnpm electron:build
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # Always upload to Actions artifacts (30-day retention, accessible to logged-in users)
       - name: Upload NSIS installer (.exe)
