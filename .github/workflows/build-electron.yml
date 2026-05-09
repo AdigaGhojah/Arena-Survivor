@@ -56,7 +56,7 @@ jobs:
 
       - name: Build Vite renderer + package with electron-builder
         working-directory: artifacts/survivor-game
-        run: pnpm package
+        run: pnpm electron:build
         env:
           # Tells electron-builder not to publish (we upload artifacts manually)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -66,7 +66,7 @@ jobs:
         with:
           name: Auto-Survivor-Roguelike-Setup-Windows-x64
           path: artifacts/survivor-game/release/*.exe
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30
 
       - name: Upload unpacked app folder
@@ -74,5 +74,5 @@ jobs:
         with:
           name: Auto-Survivor-Roguelike-Unpacked-Windows-x64
           path: artifacts/survivor-game/release/win-unpacked/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30
